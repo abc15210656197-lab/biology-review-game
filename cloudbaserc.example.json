@@ -1,0 +1,14 @@
+{
+  "envId": "your-cloudbase-env-id",
+  "functionRoot": "./cloudfunctions",
+  "functions": [
+    {
+      "name": "api",
+      "dir": "./cloudfunctions/api",
+      "runtime": "Nodejs18.15",
+      "installDependency": true,
+      "timeout": 10,
+      "memorySize": 256
+    }
+  ]
+}

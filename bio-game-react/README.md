@@ -1,6 +1,6 @@
 # 生命闯关
 
-高中生物基础知识闯关小游戏。面向下一届高中学生,纯前端、可离线、无登录、无后端、无数据库、**不收集任何个人信息**。
+高中生物基础知识闯关小游戏。面向下一届高中学生,支持未登录本机练习,正式线上版支持微信授权登录和 CloudBase 云端同步。
 
 当前版本聚焦人教版 2019《生物学》必修一前两章:
 
@@ -41,6 +41,8 @@ npm run build
 - 本地最高分、进度、错题本、成就
 - 复习模式:错题、随机、按章节、按难度
 - 清空本机存档
+- 微信授权登录入口
+- 手动上传 / 读取云端学习进度
 - 教师维护页
 - 本地静态视觉资产,无外网 CDN
 
@@ -67,11 +69,11 @@ npm run build
 ## 文档
 
 - 部署: [DEPLOY.md](./DEPLOY.md)
+- 微信授权 CloudBase 发布: [CLOUDBASE_WECHAT_DEPLOY.md](./CLOUDBASE_WECHAT_DEPLOY.md)
 - 教师维护: [TEACHER_GUIDE.md](./TEACHER_GUIDE.md)
 - 学生使用: [STUDENT_GUIDE.md](./STUDENT_GUIDE.md)
 - 离线包: [OFFLINE_PACKAGE.md](./OFFLINE_PACKAGE.md)
 
 ## 隐私
 
-本项目不收集姓名、班级、学号、手机号等个人信息。所有学习记录只保存在学生自己浏览器的 `localStorage` 中,不会上传。
-
+未登录时,所有学习记录只保存在学生自己浏览器的 `localStorage` 中。微信授权后,可手动把闯关进度、错题和成就同步到 CloudBase;云端用微信 `openid` 识别存档,不要求学生填写姓名、班级、学号或手机号。

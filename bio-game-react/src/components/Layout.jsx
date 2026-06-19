@@ -1,7 +1,7 @@
 import { Link, Outlet } from 'react-router-dom'
 import { Dna } from 'lucide-react'
 
-// 全站外壳：顶栏 + 内容区 + 隐私页脚
+// 全站外壳：顶栏 + 内容区 + 页脚
 export default function Layout() {
   return (
     <div className="app-shell">
@@ -17,7 +17,7 @@ export default function Layout() {
       </main>
 
       <footer className="app-footer">
-        本游戏不收集任何个人信息 · 学习数据仅保存在本机浏览器
+        未登录可本机练习;微信授权后可同步学习进度,不填写姓名、班级、学号或手机号
       </footer>
     </div>
   )

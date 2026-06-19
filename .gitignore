@@ -25,3 +25,7 @@ Thumbs.db
 .env
 .edgeone/*
 .tef_dist/*
+
+# Tencent CloudBase local state
+.cloudbase/
+.tcb/

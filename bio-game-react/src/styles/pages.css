@@ -114,6 +114,100 @@
 .entry-label { font-weight: 700; font-size: 16px; }
 .entry-desc { color: var(--c-ink-soft); font-size: 13px; }
 
+/* —— 微信授权 —— */
+.auth-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 18px 20px;
+  margin-bottom: 20px;
+  border-color: rgba(43, 143, 179, .22);
+  background:
+    linear-gradient(120deg, rgba(255, 255, 255, .97), rgba(244, 249, 251, .94)),
+    var(--c-card);
+}
+.auth-main {
+  grid-column: 1;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.auth-icon {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: var(--c-secondary-soft);
+  color: var(--c-secondary);
+}
+.auth-main h2 {
+  margin: 0 0 2px;
+  font-size: 18px;
+  color: var(--c-primary-strong);
+}
+.auth-main p {
+  margin: 0;
+  color: var(--c-ink-soft);
+  font-size: 13px;
+}
+.auth-badge {
+  grid-column: 1;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--c-primary-soft);
+  color: var(--c-primary-strong);
+  font-size: 12px;
+  font-weight: 700;
+}
+.auth-actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.auth-actions .btn {
+  min-height: 44px;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+.auth-status {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--c-line);
+  color: var(--c-primary-strong);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.auth-callback-page {
+  min-height: 62vh;
+  display: grid;
+  place-items: center;
+}
+.auth-result {
+  width: min(100%, 420px);
+  padding: 28px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.auth-result svg { color: var(--c-primary-strong); }
+.auth-result h1 { margin: 0; color: var(--c-primary-strong); }
+.auth-result p { margin: 0 0 4px; color: var(--c-ink-soft); }
+
 /* —— 首页进度摘要 —— */
 .progress-summary { padding: 22px; }
 .progress-summary h2 { margin: 0 0 8px; font-size: 18px; }
@@ -155,6 +249,12 @@
   .hero-art { order: -1; flex-basis: auto; width: 100%; max-width: 320px; }
   .hero h1 { font-size: 34px; }
   .hero-mission-strip { justify-content: center; }
+  .auth-panel { grid-template-columns: 1fr; }
+  .auth-main,
+  .auth-badge,
+  .auth-actions { grid-column: 1; grid-row: auto; }
+  .auth-actions { justify-content: stretch; }
+  .auth-actions .btn { flex: 1 1 140px; }
   .save-reset-panel { grid-template-columns: 1fr; text-align: left; }
   .save-reset-confirm { justify-content: stretch; }
   .save-reset-confirm .btn,

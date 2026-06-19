@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "生命闯关 · 高中生物基础知识闯关小游戏（纯前端 React + Vite）",
+  "description": "生命闯关 · 高中生物基础知识闯关小游戏（React + Vite + CloudBase 微信授权）",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",

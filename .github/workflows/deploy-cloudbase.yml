@@ -1,0 +1,37 @@
+name: Deploy CloudBase
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    env:
+      CLOUDBASE_ENV_ID: ${{ secrets.CLOUDBASE_ENV_ID }}
+      VITE_API_BASE: ${{ secrets.VITE_API_BASE }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: bio-game-react/package-lock.json
+
+      - name: Install CloudBase CLI
+        run: npm install -g @cloudbase/cli@latest
+
+      - name: Login CloudBase
+        run: tcb login --apiKeyId "${{ secrets.TCB_SECRET_ID }}" --apiKey "${{ secrets.TCB_SECRET_KEY }}"
+
+      - name: Deploy API function
+        run: tcb fn deploy api --dir cloudfunctions/api --httpFn --path /api --force -e "$CLOUDBASE_ENV_ID"
+
+      - name: Deploy frontend
+        run: tcb app deploy bio-game-life-quest --framework vite --cwd bio-game-react --install-command "npm ci" --build-command "npm run build" --output-dir dist --deploy-path / --force -e "$CLOUDBASE_ENV_ID"

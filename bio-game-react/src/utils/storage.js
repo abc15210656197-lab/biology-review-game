@@ -108,3 +108,25 @@ export function getSettings() {
 export function saveSettings(s) {
   write(STORAGE_KEYS.settings, s)
 }
+
+export function getGameDataSnapshot() {
+  return {
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    progress: getProgress(),
+    wrongQuestions: getWrongQuestions(),
+    highScores: getHighScores(),
+    achievements: getUnlockedAchievements(),
+    settings: getSettings(),
+  }
+}
+
+export function applyGameDataSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return false
+  if (snapshot.progress) write(STORAGE_KEYS.progress, snapshot.progress)
+  if (Array.isArray(snapshot.wrongQuestions)) write(STORAGE_KEYS.wrongQuestions, snapshot.wrongQuestions)
+  if (snapshot.highScores && typeof snapshot.highScores === 'object') write(STORAGE_KEYS.highScores, snapshot.highScores)
+  if (Array.isArray(snapshot.achievements)) write(STORAGE_KEYS.achievements, snapshot.achievements)
+  if (snapshot.settings && typeof snapshot.settings === 'object') write(STORAGE_KEYS.settings, snapshot.settings)
+  return true
+}

@@ -9,6 +9,7 @@ import WrongBookPage from '../pages/WrongBookPage.jsx'
 import ReviewPage from '../pages/ReviewPage.jsx'
 import AchievementPage from '../pages/AchievementPage.jsx'
 import TeacherGuidePage from '../pages/TeacherGuidePage.jsx'
+import AuthCallbackPage from '../pages/AuthCallbackPage.jsx'
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -35,6 +36,7 @@ export default function AppRouter() {
           <Route path="/review" element={<ReviewPage />} />
           <Route path="/achievements" element={<AchievementPage />} />
           <Route path="/teacher-guide" element={<TeacherGuidePage />} />
+          <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="*" element={<HomePage />} />
         </Route>
       </Routes>
