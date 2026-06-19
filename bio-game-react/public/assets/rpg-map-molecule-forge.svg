@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" role="img" aria-label="Molecule forge quest map">
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#eef8ff"/>
+      <stop offset="1" stop-color="#fff4df"/>
+    </linearGradient>
+    <linearGradient id="node" x1="0" x2="1">
+      <stop offset="0" stop-color="#2b8fb3"/>
+      <stop offset="1" stop-color="#f5a623"/>
+    </linearGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#bg)"/>
+  <circle cx="230" cy="150" r="112" fill="#c6eef8" opacity="0.75"/>
+  <circle cx="746" cy="372" r="142" fill="#ffe1a3" opacity="0.55"/>
+  <g stroke="#246b84" stroke-width="10" stroke-linecap="round" opacity="0.68">
+    <path d="M196 292 L312 210 L468 278 L612 178 L752 254"/>
+    <path d="M468 278 L518 418 L666 404"/>
+  </g>
+  <g>
+    <circle cx="196" cy="292" r="42" fill="#2b8fb3"/>
+    <circle cx="312" cy="210" r="35" fill="#16a06b"/>
+    <circle cx="468" cy="278" r="52" fill="url(#node)"/>
+    <circle cx="612" cy="178" r="38" fill="#57c7ff"/>
+    <circle cx="752" cy="254" r="46" fill="#f5a623"/>
+    <circle cx="518" cy="418" r="36" fill="#16a06b"/>
+    <circle cx="666" cy="404" r="42" fill="#2b8fb3"/>
+  </g>
+  <g fill="#fff" opacity="0.88">
+    <circle cx="196" cy="292" r="16"/>
+    <circle cx="312" cy="210" r="13"/>
+    <circle cx="468" cy="278" r="18"/>
+    <circle cx="612" cy="178" r="14"/>
+    <circle cx="752" cy="254" r="16"/>
+    <circle cx="518" cy="418" r="13"/>
+    <circle cx="666" cy="404" r="15"/>
+  </g>
+  <path d="M142 428 C226 356, 310 444, 394 372 S548 316, 622 360" fill="none" stroke="#16a06b" stroke-width="7" stroke-linecap="round" opacity="0.55"/>
+  <path d="M142 456 C226 384, 310 472, 394 400 S548 344, 622 388" fill="none" stroke="#f5a623" stroke-width="5" stroke-linecap="round" opacity="0.72"/>
+</svg>

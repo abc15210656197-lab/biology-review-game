@@ -1,0 +1,22 @@
+{
+  "name": "bio-game-react",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "生命闯关 · 高中生物基础知识闯关小游戏（纯前端 React + Vite）",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "lucide-react": "^0.462.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^6.0.7"
+  }
+}

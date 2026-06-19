@@ -1,0 +1,31 @@
+[
+  {
+    "id": "approach_cell",
+    "title": "走近细胞",
+    "description": "细胞学说、细胞是生命活动的基本单位、原核与真核、细胞的多样性与统一性。",
+    "unit": "必修一",
+    "order": 1,
+    "difficulty": "easy",
+    "coverIcon": "microscope",
+    "levels": [
+      { "id": "cell_basic_unit", "title": "细胞是生命活动的基本单位", "order": 1 },
+      { "id": "cell_diversity_unity", "title": "细胞的多样性和统一性", "order": 2 }
+    ]
+  },
+  {
+    "id": "molecules_of_cell",
+    "title": "组成细胞的分子",
+    "description": "组成细胞的元素和化合物、水和无机盐、糖类与脂质、蛋白质、核酸。",
+    "unit": "必修一",
+    "order": 2,
+    "difficulty": "medium",
+    "coverIcon": "flask-conical",
+    "levels": [
+      { "id": "elements_compounds", "title": "细胞中的元素和化合物", "order": 1 },
+      { "id": "inorganic", "title": "细胞中的无机物", "order": 2 },
+      { "id": "carb_lipid", "title": "细胞中的糖类和脂质", "order": 3 },
+      { "id": "protein", "title": "蛋白质是生命活动的主要承担者", "order": 4 },
+      { "id": "nucleic_acid", "title": "核酸是遗传信息的携带者", "order": 5 }
+    ]
+  }
+]

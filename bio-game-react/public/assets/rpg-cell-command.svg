@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img" aria-label="Microscopic cell command base">
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#102a34"/>
+      <stop offset="0.45" stop-color="#12545a"/>
+      <stop offset="1" stop-color="#153b2d"/>
+    </linearGradient>
+    <radialGradient id="cell" cx="50%" cy="50%" r="55%">
+      <stop offset="0" stop-color="#e6fff5" stop-opacity="0.95"/>
+      <stop offset="0.42" stop-color="#5bd9ae" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#0e7d62" stop-opacity="0.12"/>
+    </radialGradient>
+    <filter id="soft">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <circle cx="600" cy="338" r="288" fill="url(#cell)" opacity="0.92"/>
+  <circle cx="600" cy="338" r="300" fill="none" stroke="#b6fff0" stroke-width="4" opacity="0.35"/>
+  <g opacity="0.55" filter="url(#soft)">
+    <circle cx="280" cy="142" r="74" fill="#f5a623"/>
+    <circle cx="952" cy="520" r="96" fill="#20c997"/>
+    <circle cx="1000" cy="142" r="54" fill="#57c7ff"/>
+  </g>
+  <g fill="none" stroke-linecap="round">
+    <path d="M220 484 C360 352, 470 540, 604 398 S830 250, 994 332" stroke="#bdfced" stroke-width="9" opacity="0.7"/>
+    <path d="M246 514 C386 382, 498 568, 630 426 S858 280, 1022 360" stroke="#f5a623" stroke-width="4" opacity="0.8"/>
+    <path d="M248 514 L220 484 M386 382 L360 352 M498 568 L470 540 M630 426 L604 398 M858 280 L830 250 M1022 360 L994 332" stroke="#dffdf7" stroke-width="4" opacity="0.48"/>
+  </g>
+  <g>
+    <rect x="360" y="236" width="480" height="244" rx="28" fill="#08232b" opacity="0.82"/>
+    <rect x="386" y="262" width="428" height="54" rx="12" fill="#153f43"/>
+    <rect x="386" y="336" width="206" height="118" rx="16" fill="#0f6c5a" opacity="0.92"/>
+    <rect x="608" y="336" width="206" height="118" rx="16" fill="#1d5a70" opacity="0.92"/>
+    <circle cx="428" cy="289" r="12" fill="#f5a623"/>
+    <circle cx="470" cy="289" r="12" fill="#20c997"/>
+    <circle cx="512" cy="289" r="12" fill="#57c7ff"/>
+    <path d="M420 410 h118 M420 386 h92 M650 386 h116 M650 412 h78" stroke="#dffdf7" stroke-width="10" stroke-linecap="round" opacity="0.82"/>
+    <path d="M694 442 l34-70 34 70" fill="none" stroke="#f5a623" stroke-width="8" stroke-linejoin="round"/>
+  </g>
+  <g fill="#dffdf7" opacity="0.65">
+    <circle cx="170" cy="274" r="6"/>
+    <circle cx="226" cy="348" r="4"/>
+    <circle cx="988" cy="278" r="5"/>
+    <circle cx="1058" cy="406" r="7"/>
+    <circle cx="742" cy="138" r="4"/>
+    <circle cx="458" cy="560" r="5"/>
+  </g>
+</svg>
+

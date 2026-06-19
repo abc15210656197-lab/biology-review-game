@@ -1,0 +1,107 @@
+/* =========================================================
+   生命闯关 · 全局设计系统
+   主题色集中在这里，维护者只改这一处即可换肤。
+   ========================================================= */
+:root {
+  /* —— 主题色：生物感（叶绿体绿 + 湖水蓝 + ATP 能量橙）—— */
+  --c-primary: #16a06b;        /* 叶绿体绿（主色） */
+  --c-primary-strong: #0f7d52;
+  --c-primary-soft: #e3f6ee;
+  --c-secondary: #2b8fb3;      /* 湖水蓝 */
+  --c-secondary-soft: #e4f1f7;
+  --c-energy: #f5a623;         /* ATP 能量橙 */
+  --c-energy-soft: #fdf0d8;
+  --c-energy-ink: #9a6a00;
+  --c-danger: #e5534b;         /* 答错 / 错题 */
+  --c-danger-soft: #fdecea;
+  --c-success: #16a06b;
+
+  /* —— 中性色 —— */
+  --c-ink: #1f2a30;            /* 主文字 */
+  --c-ink-soft: #5a6b73;       /* 次要文字 */
+  --c-line: #e4eaec;           /* 边框 / 分割线 */
+  --c-card: #ffffff;
+  --c-bg: #f2f7f5;
+
+  /* —— 圆角 / 阴影 —— */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-card: 0 10px 28px rgba(28, 84, 72, 0.09);
+  --shadow-pop: 0 18px 38px rgba(28, 84, 72, 0.16);
+
+  /* —— 字体（系统中文字体栈，零外网依赖）—— */
+  --font-sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Hiragino Sans GB",
+    "Segoe UI", system-ui, -apple-system, sans-serif;
+
+  --maxw: 880px;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--c-ink);
+  line-height: 1.6;
+  background:
+    linear-gradient(135deg, rgba(22, 160, 107, .09), transparent 34%),
+    linear-gradient(225deg, rgba(43, 143, 179, .12), transparent 42%),
+    linear-gradient(180deg, #f8fbfa 0%, var(--c-bg) 100%),
+    var(--c-bg);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a { color: inherit; text-decoration: none; }
+h1, h2, h3 { line-height: 1.3; }
+
+/* —— 通用页面容器 —— */
+.page {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 22px 16px 80px;
+}
+
+/* —— 卡片 —— */
+.card {
+  background: var(--c-card);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-card);
+}
+
+/* —— 按钮 —— */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;            /* 适合手机点击 */
+  padding: 14px 22px;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform .12s ease, box-shadow .12s ease, background .2s ease;
+}
+.btn:active { transform: scale(.97); }
+.btn-primary { background: var(--c-primary); color: #fff; box-shadow: var(--shadow-card); }
+.btn-primary:hover { background: var(--c-primary-strong); }
+.btn-ghost { background: var(--c-primary-soft); color: var(--c-primary-strong); }
+.btn-block { width: 100%; }
+
+.muted { color: var(--c-ink-soft); }
+
+/* —— 无障碍：尊重“减少动态效果”系统设置 —— */
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+
+/* —— 手机端 —— */
+@media (max-width: 600px) {
+  .page { padding: 16px 14px 72px; }
+}

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" role="img" aria-label="Cell base quest map">
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#e9fff6"/>
+      <stop offset="1" stop-color="#dcefff"/>
+    </linearGradient>
+    <linearGradient id="path" x1="0" x2="1">
+      <stop offset="0" stop-color="#16a06b"/>
+      <stop offset="1" stop-color="#2b8fb3"/>
+    </linearGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#bg)"/>
+  <circle cx="700" cy="154" r="148" fill="#bdeee0" opacity="0.55"/>
+  <circle cx="232" cy="382" r="170" fill="#ffe3a5" opacity="0.42"/>
+  <path d="M124 406 C248 254, 376 380, 484 258 S704 128, 824 220" fill="none" stroke="url(#path)" stroke-width="20" stroke-linecap="round" opacity="0.82"/>
+  <path d="M124 406 C248 254, 376 380, 484 258 S704 128, 824 220" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity="0.75"/>
+  <g>
+    <circle cx="124" cy="406" r="42" fill="#16a06b"/>
+    <circle cx="484" cy="258" r="48" fill="#2b8fb3"/>
+    <circle cx="824" cy="220" r="42" fill="#f5a623"/>
+    <circle cx="124" cy="406" r="20" fill="#fff"/>
+    <circle cx="484" cy="258" r="23" fill="#fff"/>
+    <circle cx="824" cy="220" r="20" fill="#fff"/>
+  </g>
+  <g fill="none" stroke="#0f7d52" stroke-width="8" stroke-linecap="round" opacity="0.72">
+    <circle cx="294" cy="146" r="52"/>
+    <path d="M294 94 v104 M242 146 h104"/>
+    <path d="M636 376 c56-38 108-38 156 0 c-50 38-102 38-156 0z"/>
+    <path d="M696 338 v76"/>
+  </g>
+  <g fill="#0f7d52" opacity="0.18">
+    <circle cx="88" cy="116" r="28"/>
+    <circle cx="860" cy="420" r="34"/>
+    <circle cx="522" cy="448" r="18"/>
+  </g>
+</svg>
+

@@ -1,0 +1,22 @@
+# Dependencies and build output
+**/node_modules/
+**/dist/
+**/.vite/
+
+# Local tool state
+.agents/
+.claude/
+.codex/
+*.log
+bio-game-react/.codex-vite.*.log
+
+# Packaged deliverables
+*.zip
+
+# Large source/reference documents kept outside Git history
+*.pdf
+基础知识填空-全5册/
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
