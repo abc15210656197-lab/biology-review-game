@@ -45,6 +45,31 @@ D:\生物游戏\生命闯关-国内发布包-20260619.zip
 
 阿里云 OSS 也支持静态网站托管。发布方式与 COS 类似:创建 Bucket、开启静态网站、上传 `dist/` 文件、绑定域名。
 
+## 备选方案: EdgeOne Makers / Pages 免费发布
+
+EdgeOne Makers 支持“直接上传”和 CLI 发布,可以把本项目的 zip 或 `dist/` 目录直接部署为静态网页。
+
+Codex 已完成的尝试:
+
+- EdgeOne CLI `1.6.2` 可正常运行。
+- 已通过 `edgeone login` 登录腾讯云账号。
+- 发布包已准备好:`D:\生物游戏\生命闯关-国内发布包-20260619.zip`。
+- 使用项目名 `bio-game-life-quest` 尝试生产环境发布。
+
+当前阻塞:
+
+```text
+Deployment failed: Zone is not active
+```
+
+这表示 EdgeOne Makers/Pages 服务区还没有在控制台激活。开通免费服务后,可在项目根目录重新运行:
+
+```powershell
+npx.cmd --yes edgeone makers deploy ".\生命闯关-国内发布包-20260619.zip" -n bio-game-life-quest -e production
+```
+
+如果发布成功,CLI 会返回预览地址或生产地址;用该地址完成“发布后验收”。
+
 ## 不推荐只用 GitHub Pages 作为国内交付链接
 
 GitHub Pages 很适合项目备份和普通在线展示,但国内访问稳定性不可控。如果老师只需要在校内或国内网络中打开,应把 GitHub Pages 作为备份,把腾讯云 COS/阿里云 OSS/其他国内静态托管作为正式入口。

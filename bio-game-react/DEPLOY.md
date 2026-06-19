@@ -45,6 +45,16 @@ D:\生物游戏\生命闯关-国内发布包-20260619.zip
 
 注意:腾讯云 COS 新建存储桶的默认域名不适合作为正式网站预览入口,正式给老师使用时建议绑定已备案自定义域名。
 
+### EdgeOne Makers / Pages
+
+Codex 已尝试 EdgeOne 免费发布路径:
+
+```powershell
+npx.cmd --yes edgeone makers deploy ".\生命闯关-国内发布包-20260619.zip" -n bio-game-life-quest -e production
+```
+
+CLI 已登录成功,但项目创建返回 `Zone is not active`。需要先在 EdgeOne 控制台激活 Makers/Pages 免费服务,再重跑上面的部署命令。
+
 ## 自动部署待确认项
 
 以下内容需老师或维护者拍板:
