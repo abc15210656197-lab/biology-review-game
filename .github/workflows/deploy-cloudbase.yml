@@ -30,6 +30,12 @@ jobs:
       - name: Login CloudBase
         run: tcb login --apiKeyId "${{ secrets.TCB_SECRET_ID }}" --apiKey "${{ secrets.TCB_SECRET_KEY }}"
 
+      - name: Check question bank sync
+        run: node bio-game-react/scripts/export-question-bank.mjs --check
+
+      - name: Test API contract
+        run: node cloudfunctions/api/backend-contract.test.cjs
+
       - name: Deploy API function
         run: tcb fn deploy api --dir cloudfunctions/api --httpFn --path /api --force -e "$CLOUDBASE_ENV_ID"
 

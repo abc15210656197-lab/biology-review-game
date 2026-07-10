@@ -21,7 +21,7 @@ npm run build
 
 生成目录: `dist/`
 
-`dist/` 只包含前端静态文件。微信授权版还需要同时部署根目录下的 `cloudfunctions/api/`。
+`dist/` 只包含前端静态文件。账号云存档版还需要同时部署根目录下的 `cloudfunctions/api/`。
 
 ## GitHub Pages 手动部署
 
@@ -38,10 +38,10 @@ npm run build
 如果目标是“生物老师在国内可以直接打开”,不要只依赖 GitHub Pages。授权版推荐使用腾讯云 CloudBase:
 
 - CloudBase 静态网站托管:放前端。
-- CloudBase HTTP 云函数:处理微信授权和进度同步。
-- CloudBase 数据库:保存微信授权后的学习进度。
+- CloudBase HTTP 云函数:处理注册、登录和进度同步。
+- CloudBase 数据库:保存账号和学习进度。
 
-详细步骤见 `CLOUDBASE_WECHAT_DEPLOY.md`。
+详细步骤见 `CLOUDBASE_ACCOUNT_DEPLOY.md`。
 
 ### EdgeOne Makers / Pages
 
@@ -60,7 +60,7 @@ CLI 已登录成功,但项目创建返回 `Zone is not active`。需要先在 Ed
 - GitHub 用户名
 - 仓库名
 - 腾讯云 CloudBase 环境 ID
-- 微信网页授权 AppID / AppSecret
+- 账号云函数接口和数据库集合
 - 国内正式发布域名
 
 项目已包含 GitHub Actions 自动部署模板:
@@ -79,4 +79,4 @@ CLI 已登录成功,但项目创建返回 `Zone is not active`。需要先在 Ed
 - 教师维护页能打开
 - `npm run build` 通过
 - 未登录时可本机练习
-- 微信授权后可上传和读取云端进度
+- 注册登录后可上传和读取云端进度

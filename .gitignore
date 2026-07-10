@@ -9,6 +9,9 @@
 .codex/
 *.log
 bio-game-react/.codex-vite.*.log
+artifacts/
+.tmp-edge-profile*/
+.tmp-edge-cdp/
 
 # Packaged deliverables
 *.zip

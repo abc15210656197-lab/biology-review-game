@@ -8,8 +8,16 @@
     "difficulty": "easy",
     "coverIcon": "microscope",
     "levels": [
-      { "id": "cell_basic_unit", "title": "细胞是生命活动的基本单位", "order": 1 },
-      { "id": "cell_diversity_unity", "title": "细胞的多样性和统一性", "order": 2 }
+      {
+        "id": "cell_basic_unit",
+        "title": "细胞是生命活动的基本单位",
+        "order": 1
+      },
+      {
+        "id": "cell_diversity_unity",
+        "title": "细胞的多样性和统一性",
+        "order": 2
+      }
     ]
   },
   {
@@ -21,11 +29,135 @@
     "difficulty": "medium",
     "coverIcon": "flask-conical",
     "levels": [
-      { "id": "elements_compounds", "title": "细胞中的元素和化合物", "order": 1 },
-      { "id": "inorganic", "title": "细胞中的无机物", "order": 2 },
-      { "id": "carb_lipid", "title": "细胞中的糖类和脂质", "order": 3 },
-      { "id": "protein", "title": "蛋白质是生命活动的主要承担者", "order": 4 },
-      { "id": "nucleic_acid", "title": "核酸是遗传信息的携带者", "order": 5 }
+      {
+        "id": "elements_compounds",
+        "title": "细胞中的元素和化合物",
+        "order": 1
+      },
+      {
+        "id": "inorganic",
+        "title": "细胞中的无机物",
+        "order": 2
+      },
+      {
+        "id": "carb_lipid",
+        "title": "细胞中的糖类和脂质",
+        "order": 3
+      },
+      {
+        "id": "protein",
+        "title": "蛋白质是生命活动的主要承担者",
+        "order": 4
+      },
+      {
+        "id": "nucleic_acid",
+        "title": "核酸是遗传信息的携带者",
+        "order": 5
+      }
+    ]
+  },
+  {
+    "id": "basic_structure",
+    "title": "细胞的基本结构",
+    "description": "细胞膜、细胞器、生物膜系统和细胞核共同构成细胞结构与功能的基础。",
+    "unit": "必修一",
+    "order": 3,
+    "difficulty": "medium",
+    "coverIcon": "microscope",
+    "levels": [
+      {
+        "id": "cell_membrane",
+        "title": "细胞膜的结构和功能",
+        "order": 1
+      },
+      {
+        "id": "organelles_cooperation",
+        "title": "细胞器之间的分工合作",
+        "order": 2
+      },
+      {
+        "id": "cell_nucleus",
+        "title": "细胞核的结构和功能",
+        "order": 3
+      }
+    ]
+  },
+  {
+    "id": "substance_transport",
+    "title": "细胞的物质输入和输出",
+    "description": "从渗透作用到跨膜运输,理解细胞如何与环境进行物质交换。",
+    "unit": "必修一",
+    "order": 4,
+    "difficulty": "medium",
+    "coverIcon": "flask-conical",
+    "levels": [
+      {
+        "id": "passive_transport",
+        "title": "被动运输",
+        "order": 1
+      },
+      {
+        "id": "active_transport_endocytosis",
+        "title": "主动运输与胞吞、胞吐",
+        "order": 2
+      }
+    ]
+  },
+  {
+    "id": "energy_supply",
+    "title": "细胞的能量供应和利用",
+    "description": "酶、ATP、细胞呼吸和光合作用串联起细胞能量转换。",
+    "unit": "必修一",
+    "order": 5,
+    "difficulty": "hard",
+    "coverIcon": "zap",
+    "levels": [
+      {
+        "id": "enzymes",
+        "title": "降低化学反应活化能的酶",
+        "order": 1
+      },
+      {
+        "id": "atp_energy",
+        "title": "细胞的能量“货币”ATP",
+        "order": 2
+      },
+      {
+        "id": "cellular_respiration",
+        "title": "细胞呼吸的原理和应用",
+        "order": 3
+      },
+      {
+        "id": "photosynthesis",
+        "title": "光合作用与能量转化",
+        "order": 4
+      }
+    ]
+  },
+  {
+    "id": "cell_life_history",
+    "title": "细胞的生命历程",
+    "description": "细胞通过增殖、分化、衰老和死亡完成个体生命活动的基本过程。",
+    "unit": "必修一",
+    "order": 6,
+    "difficulty": "medium",
+    "coverIcon": "sprout",
+    "levels": [
+      {
+        "id": "cell_proliferation",
+        "title": "细胞的增殖",
+        "order": 1
+      },
+      {
+        "id": "cell_differentiation",
+        "title": "细胞的分化",
+        "order": 2
+      },
+      {
+        "id": "cell_aging_death",
+        "title": "细胞的衰老和死亡",
+        "order": 3
+      }
     ]
   }
 ]

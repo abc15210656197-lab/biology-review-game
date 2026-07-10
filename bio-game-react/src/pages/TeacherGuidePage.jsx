@@ -37,12 +37,12 @@ export default function TeacherGuidePage() {
         <article className="teacher-card card">
           <UploadCloud size={24} />
           <h2>发布方式</h2>
-          <p>正式授权版走 GitHub Actions 到 CloudBase;静态离线版仍可用 `dist/` 打包分发。</p>
+          <p>运行 `npm run build` 生成 `dist/`,可部署到 GitHub Pages,也可打包离线分发。</p>
         </article>
         <article className="teacher-card card">
           <ShieldCheck size={24} />
           <h2>隐私边界</h2>
-          <p>未登录只存本机;微信授权后同步游戏进度,不填写姓名、班级、学号或手机号。</p>
+          <p>无登录、无后端、无成绩上传。学习记录只保存在学生自己的浏览器。</p>
         </article>
         <article className="teacher-card card">
           <WifiOff size={24} />

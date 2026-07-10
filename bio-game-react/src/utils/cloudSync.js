@@ -1,39 +1,14 @@
 import { applyGameDataSnapshot, getGameDataSnapshot } from './storage.js'
-import { buildApiUrl } from './auth.js'
+import { apiSave, apiLoad } from './cloudBackend.js'
 
-async function parseResponse(response) {
-  const text = await response.text()
-  try {
-    return text ? JSON.parse(text) : {}
-  } catch {
-    return { ok: false, message: text || '接口返回格式不是 JSON' }
-  }
-}
-
+// 把本机学习数据打包上传到云端（或本地假云端）
 export async function pushCloudSave(token) {
-  const response = await fetch(buildApiUrl('/progress'), {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ data: getGameDataSnapshot() }),
-  })
-  const body = await parseResponse(response)
-  if (!response.ok || body.ok === false) {
-    throw new Error(body.message || body.error || '云端保存失败')
-  }
-  return body
+  return apiSave(token, getGameDataSnapshot())
 }
 
+// 从云端读取学习数据并覆盖到本机
 export async function pullCloudSave(token) {
-  const response = await fetch(buildApiUrl('/progress'), {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-  const body = await parseResponse(response)
-  if (!response.ok || body.ok === false) {
-    throw new Error(body.message || body.error || '云端读取失败')
-  }
+  const body = await apiLoad(token)
   if (body.data) applyGameDataSnapshot(body.data)
   return body
 }

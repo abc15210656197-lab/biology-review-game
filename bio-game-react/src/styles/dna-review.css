@@ -1,0 +1,166 @@
+:root {
+  --dna-font: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --dna-display: "Space Grotesk", "Segoe UI", Arial, system-ui, sans-serif;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #04060d;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button {
+  font-family: inherit;
+}
+
+::selection {
+  background: rgba(62, 168, 255, .35);
+}
+
+.dna-review-app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: #e8f0ff;
+  font-family: var(--dna-font);
+  letter-spacing: 0;
+  isolation: isolate;
+}
+
+.dna-review-app button {
+  border: 0;
+}
+
+.dna-glass-btn:hover,
+.dna-exit-btn:hover,
+.dna-option-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.dna-exit-btn {
+  border: 1px solid rgba(150, 170, 210, .3) !important;
+  background: linear-gradient(180deg, rgba(150, 170, 210, .16), rgba(150, 170, 210, .06));
+  color: #c2d2ea;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  cursor: pointer;
+  letter-spacing: .08em;
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  box-shadow:
+    0 2px 7px rgba(0, 0, 0, .25),
+    inset 2px 2px .5px -2.5px rgba(255, 255, 255, .6),
+    inset -2px -2px .5px -2.5px rgba(255, 255, 255, .8),
+    inset 1px 1px 1px -.5px rgba(255, 255, 255, .45),
+    inset -1px -1px 1px -.5px rgba(255, 255, 255, .45),
+    inset 0 0 5px 5px rgba(255, 255, 255, .05);
+  transition: all .3s ease;
+  white-space: nowrap;
+}
+
+.dna-option-btn {
+  border: 0;
+}
+
+@keyframes dna-spinx {
+  from { transform: rotateX(0deg); }
+  to { transform: rotateX(360deg); }
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(26px); }
+  to { opacity: 1; transform: none; }
+}
+
+.fade-up {
+  animation: fadeUp .8s cubic-bezier(.2, .7, .2, 1) both;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.fade-in {
+  animation: fadeIn .7s ease both;
+}
+
+@keyframes cardPopL {
+  from { opacity: 0; transform: translateX(-80px) scale(.32); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+
+.cardpop-l {
+  animation: cardPopL .6s cubic-bezier(.2, .85, .25, 1) both;
+}
+
+@keyframes cardPopU {
+  from { opacity: 0; transform: translateY(-62px) scale(.32); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+
+.cardpop-u {
+  animation: cardPopU .6s cubic-bezier(.2, .85, .25, 1) both;
+}
+
+.fade-out {
+  opacity: 0 !important;
+  transition: opacity .45s ease;
+  pointer-events: none;
+}
+
+@keyframes txtIn {
+  from { opacity: 0; filter: blur(5px); transform: translateY(5px); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+
+@keyframes txtOut {
+  from { opacity: 1; filter: blur(0); transform: none; }
+  to { opacity: 0; filter: blur(5px); transform: translateY(-5px); }
+}
+
+@keyframes dna-fly-card {
+  0% { opacity: 0; transform: translateY(8px) scale(.5) rotate(0deg); }
+  22% { opacity: 1; }
+  58% { opacity: 1; transform: translateY(-46px) scale(1.5) rotate(7deg); }
+  100% { opacity: 0; transform: translateY(-104px) scale(2.7) rotate(-4deg); }
+}
+
+@keyframes dna-bond-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes dna-aa-sway {
+  0%, 100% { transform: rotate(-2.2deg) translateY(0); }
+  50% { transform: rotate(2.6deg) translateY(-5px); }
+}
+
+@media (max-width: 640px) {
+  .dna-glass-btn {
+    max-width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}

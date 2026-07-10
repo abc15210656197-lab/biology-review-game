@@ -5,7 +5,6 @@ import { getProgress } from '../utils/storage.js'
 import { getTitle } from '../utils/score.js'
 import { HOME_QUEST } from '../constants/questConfig.js'
 import SaveResetPanel from '../components/SaveResetPanel.jsx'
-import AuthPanel from '../components/AuthPanel.jsx'
 
 const ENTRIES = [
   { to: '/chapters', icon: <Map size={22} />, label: '章节选择', desc: '挑选闯关地图' },
@@ -30,9 +29,9 @@ export default function HomePage() {
           <h1>{HOME_QUEST.title}</h1>
           <p className="hero-sub">{HOME_QUEST.subtitle}</p>
           <div className="hero-mission-strip" aria-label="任务规则">
-            <span><ShieldCheck size={16} /> 微信授权同步</span>
+            <span><ShieldCheck size={16} /> 不收集个人信息</span>
             <span>7 个任务关卡</span>
-            <span>未登录本机存档</span>
+            <span>本机进度存档</span>
           </div>
           <Link to="/chapters" className="btn btn-primary hero-cta">
             <Play size={20} /> 开始挑战
@@ -57,8 +56,6 @@ export default function HomePage() {
         ))}
       </section>
 
-      <AuthPanel onDataChanged={() => setResetTick((tick) => tick + 1)} />
-
       <section className="progress-summary card">
         <h2>本机学习进度</h2>
         {hasData ? (
@@ -81,11 +78,11 @@ export default function HomePage() {
                 <span className="home-stat-label">当前称号</span>
               </div>
             </div>
-            <p className="muted home-privacy">未登录时只保存在本机浏览器;微信授权后可手动同步到云端。</p>
+            <p className="muted home-privacy">数据只保存在本机浏览器，不会上传。</p>
           </>
         ) : (
           <p className="muted">
-            完成首次闯关后，这里会显示你的累计答题、正确率和称号。未登录时只保存在本机浏览器。
+            完成首次闯关后，这里会显示你的累计答题、正确率和称号。数据只保存在本机浏览器，不会上传。
           </p>
         )}
         <SaveResetPanel onReset={() => setResetTick((tick) => tick + 1)} />

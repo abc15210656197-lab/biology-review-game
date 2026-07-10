@@ -28,9 +28,37 @@
     "icon": "award"
   },
   {
+    "id": "perfect_basic_structure",
+    "title": "细胞结构工程师",
+    "description": "在「细胞的基本结构」地图中获得满分。",
+    "condition": "perfect_chapter:basic_structure",
+    "icon": "award"
+  },
+  {
+    "id": "perfect_substance_transport",
+    "title": "跨膜运输调度员",
+    "description": "在「细胞的物质输入和输出」地图中获得满分。",
+    "condition": "perfect_chapter:substance_transport",
+    "icon": "award"
+  },
+  {
+    "id": "perfect_energy_supply",
+    "title": "能量转换大师",
+    "description": "在「细胞的能量供应和利用」地图中获得满分。",
+    "condition": "perfect_chapter:energy_supply",
+    "icon": "zap"
+  },
+  {
+    "id": "perfect_cell_life_history",
+    "title": "生命历程观察者",
+    "description": "在「细胞的生命历程」地图中获得满分。",
+    "condition": "perfect_chapter:cell_life_history",
+    "icon": "award"
+  },
+  {
     "id": "complete_all",
     "title": "通关生命之旅",
-    "description": "完成全部章节。",
+    "description": "完成必修一全部关卡。",
     "condition": "complete_all_chapters",
     "icon": "trophy"
   },

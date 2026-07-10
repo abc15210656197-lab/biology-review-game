@@ -1,0 +1,72 @@
+[
+  {
+    "id": "first_challenge",
+    "title": "初入生命之门",
+    "description": "完成第一次闯关。",
+    "condition": "complete_first_quiz",
+    "icon": "sprout"
+  },
+  {
+    "id": "streak_5",
+    "title": "连击新手",
+    "description": "在一关中连续答对 5 题。",
+    "condition": "streak_5",
+    "icon": "zap"
+  },
+  {
+    "id": "perfect_approach_cell",
+    "title": "细胞探索大师",
+    "description": "在「走近细胞」地图中获得满分。",
+    "condition": "perfect_chapter:approach_cell",
+    "icon": "award"
+  },
+  {
+    "id": "perfect_molecules_of_cell",
+    "title": "分子解析大师",
+    "description": "在「组成细胞的分子」地图中获得满分。",
+    "condition": "perfect_chapter:molecules_of_cell",
+    "icon": "award"
+  },
+  {
+    "id": "perfect_basic_structure",
+    "title": "细胞结构工程师",
+    "description": "在「细胞的基本结构」地图中获得满分。",
+    "condition": "perfect_chapter:basic_structure",
+    "icon": "award"
+  },
+  {
+    "id": "perfect_substance_transport",
+    "title": "跨膜运输调度员",
+    "description": "在「细胞的物质输入和输出」地图中获得满分。",
+    "condition": "perfect_chapter:substance_transport",
+    "icon": "award"
+  },
+  {
+    "id": "perfect_energy_supply",
+    "title": "能量转换大师",
+    "description": "在「细胞的能量供应和利用」地图中获得满分。",
+    "condition": "perfect_chapter:energy_supply",
+    "icon": "zap"
+  },
+  {
+    "id": "perfect_cell_life_history",
+    "title": "生命历程观察者",
+    "description": "在「细胞的生命历程」地图中获得满分。",
+    "condition": "perfect_chapter:cell_life_history",
+    "icon": "award"
+  },
+  {
+    "id": "complete_all",
+    "title": "通关生命之旅",
+    "description": "完成必修一全部关卡。",
+    "condition": "complete_all_chapters",
+    "icon": "trophy"
+  },
+  {
+    "id": "clear_wrongbook_once",
+    "title": "知错能改",
+    "description": "清空一次错题本。",
+    "condition": "clear_wrongbook_once",
+    "icon": "eraser"
+  }
+]

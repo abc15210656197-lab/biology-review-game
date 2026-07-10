@@ -1,14 +1,37 @@
 const http = require('node:http')
-const { createHmac } = require('node:crypto')
+const {
+  createHash,
+  randomBytes,
+  randomUUID,
+  scryptSync,
+  timingSafeEqual,
+} = require('node:crypto')
 
+const chapters = require('./data/chapters.json')
+const questions = require('./data/questions.json')
+const achievements = require('./data/achievements.json')
+
+const USER_COLLECTION = 'bio_game_users'
 const SAVE_COLLECTION = 'bio_game_saves'
+const SESSION_COLLECTION = 'bio_game_sessions'
 const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60
-const STATE_TTL_SECONDS = 10 * 60
+const MAX_SAVE_BYTES = 250 * 1024
+const USERNAME_PATTERN = /^[\p{L}\p{N}_-]{2,20}$/u
+const QUESTION_BANK_STATUS = 'draft_teacher_review_required'
 
 let cachedDb = null
+let injectedDb = null
 
 function env(name, fallback = '') {
   return process.env[name] || fallback
+}
+
+function nowIso() {
+  return new Date().toISOString()
+}
+
+function addSeconds(date, seconds) {
+  return new Date(date.getTime() + seconds * 1000).toISOString()
 }
 
 function lowerHeaders(headers = {}) {
@@ -45,81 +68,8 @@ function json(statusCode, data) {
   })
 }
 
-function redirect(location) {
-  return makeResponse(302, '', { Location: location })
-}
-
-function base64url(value) {
-  return Buffer.from(value).toString('base64url')
-}
-
-function unbase64url(value) {
-  return Buffer.from(value, 'base64url').toString('utf8')
-}
-
-function getSecret() {
-  const secret = env('SESSION_SECRET')
-  if (!secret) throw new Error('SESSION_SECRET is not configured')
-  return secret
-}
-
-function sign(value) {
-  return createHmac('sha256', getSecret()).update(value).digest('base64url')
-}
-
-function createSignedPayload(payload, ttlSeconds) {
-  const body = base64url(JSON.stringify({
-    ...payload,
-    iat: Math.floor(Date.now() / 1000),
-    exp: Math.floor(Date.now() / 1000) + ttlSeconds,
-  }))
-  return `${body}.${sign(body)}`
-}
-
-function readSignedPayload(token) {
-  const [body, signature] = String(token || '').split('.')
-  if (!body || !signature) return null
-  if (sign(body) !== signature) return null
-  const payload = JSON.parse(unbase64url(body))
-  if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) return null
-  return payload
-}
-
-function createSessionToken(openid) {
-  return createSignedPayload({
-    sub: openid,
-    provider: 'wechat',
-  }, SESSION_TTL_SECONDS)
-}
-
-function verifySessionToken(token) {
-  if (!token || token.startsWith('mock.')) {
-    return { ok: false, status: 401, error: 'MOCK_TOKEN', message: '模拟登录不能访问云端接口。' }
-  }
-
-  try {
-    const payload = readSignedPayload(token)
-    if (!payload?.sub) {
-      return { ok: false, status: 401, error: 'BAD_TOKEN', message: '登录令牌校验失败,请重新微信登录。' }
-    }
-    return { ok: true, payload }
-  } catch (error) {
-    return { ok: false, status: 401, error: 'BAD_TOKEN', message: error.message }
-  }
-}
-
-function getBearerToken(headers) {
-  const header = headers.authorization || ''
-  return header.startsWith('Bearer ') ? header.slice(7) : ''
-}
-
-function maskId(value) {
-  if (!value) return ''
-  if (value.length <= 8) return value
-  return `${value.slice(0, 4)}...${value.slice(-4)}`
-}
-
 function getDatabase() {
+  if (injectedDb) return injectedDb
   if (cachedDb) return cachedDb
   const cloudbase = require('@cloudbase/node-sdk')
   const app = cloudbase.init({
@@ -129,167 +79,232 @@ function getDatabase() {
   return cachedDb
 }
 
+function setDatabaseForTests(db) {
+  injectedDb = db
+  cachedDb = null
+}
+
 function normalizeRecord(doc) {
   if (!doc) return null
   const data = Array.isArray(doc.data) ? doc.data[0] : doc.data
   if (!data) return null
-  if (data.schemaVersion) return data
-  if (data.data?.schemaVersion) return data.data
+  if (data.data && typeof data.data === 'object' && !data.userId && !data.tokenHash) return data.data
   return data
 }
 
-async function readSave(openid) {
-  const db = getDatabase()
-  const result = await db.collection(SAVE_COLLECTION).doc(openid).get()
-  return normalizeRecord(result)
+function normalizeList(result) {
+  const rows = Array.isArray(result?.data) ? result.data : []
+  return rows.map((row) => normalizeRecord({ data: row })).filter(Boolean)
 }
 
-async function writeSave(openid, snapshot) {
+async function setDoc(collectionName, id, record) {
   const db = getDatabase()
-  const record = {
-    schemaVersion: 1,
-    provider: 'wechat',
-    updatedAt: new Date().toISOString(),
-    data: snapshot,
-  }
-  const ref = db.collection(SAVE_COLLECTION).doc(openid)
-
-  try {
-    await ref.set(record)
-  } catch (error) {
-    await ref.set({ data: record })
-  }
-
+  await db.collection(collectionName).doc(id).set(record)
   return record
 }
 
-function originFromRequest(request) {
-  const proto = request.headers['x-forwarded-proto'] || 'https'
-  const host = request.headers['x-forwarded-host'] || request.headers.host
-  return host ? `${proto}://${host}` : env('FRONTEND_ORIGIN', '')
-}
-
-function frontendUrl(request, hashPath) {
-  const url = new URL(env('FRONTEND_ORIGIN', request.origin || 'http://localhost'))
-  url.hash = hashPath
-  return url.toString()
-}
-
-function authCallbackUrl(request, params) {
-  const search = new URLSearchParams(params)
-  return frontendUrl(request, `/auth/callback?${search.toString()}`)
-}
-
-function errorRedirect(request, returnTo, message) {
-  return redirect(authCallbackUrl(request, {
-    error: message,
-    returnTo: returnTo || '#/',
-  }))
-}
-
-function normalizePath(pathname) {
-  const clean = (pathname || '/').split('?')[0].replace(/\/+$/, '') || '/'
-  const apiIndex = clean.indexOf('/api/')
-  if (apiIndex >= 0) return clean.slice(apiIndex + 4)
-  if (clean === '/api') return '/'
-  return clean
-}
-
-async function fetchJson(url) {
-  const response = await fetch(url)
-  const text = await response.text()
-  let data = {}
+async function readDoc(collectionName, id) {
+  const db = getDatabase()
   try {
-    data = text ? JSON.parse(text) : {}
-  } catch {
-    data = { errmsg: text }
-  }
-  return { ok: response.ok, data }
-}
-
-async function wechatStart(request) {
-  const appid = env('WECHAT_APPID')
-  const returnTo = request.query.returnTo || '#/'
-
-  if (!appid) {
-    return errorRedirect(request, returnTo, '服务端还没有配置 WECHAT_APPID。')
-  }
-
-  try {
-    getSecret()
+    return normalizeRecord(await db.collection(collectionName).doc(id).get())
   } catch (error) {
-    return errorRedirect(request, returnTo, error.message)
+    if (/not\s*found|does\s*not\s*exist|document/i.test(error.message || '')) return null
+    throw error
   }
-
-  const redirectUri = env('WECHAT_REDIRECT_URI', `${request.origin}/api/wechat-callback`)
-  const scope = env('WECHAT_SCOPE', 'snsapi_base')
-  const state = createSignedPayload({ returnTo }, STATE_TTL_SECONDS)
-  const url = new URL('https://open.weixin.qq.com/connect/oauth2/authorize')
-  url.searchParams.set('appid', appid)
-  url.searchParams.set('redirect_uri', redirectUri)
-  url.searchParams.set('response_type', 'code')
-  url.searchParams.set('scope', scope)
-  url.searchParams.set('state', state)
-
-  return redirect(`${url.toString()}#wechat_redirect`)
 }
 
-async function wechatCallback(request) {
-  const code = request.query.code
-  const state = request.query.state
-  const appid = env('WECHAT_APPID')
-  const secret = env('WECHAT_APPSECRET')
+async function findUserByUsername(usernameLower) {
+  const db = getDatabase()
+  const result = await db.collection(USER_COLLECTION).where({ usernameLower }).get()
+  return normalizeList(result)[0] || null
+}
 
-  let payload = null
-  try {
-    payload = readSignedPayload(state)
-  } catch {
-    payload = null
+function normalizeUsername(username) {
+  return String(username || '').trim()
+}
+
+function usernameKey(username) {
+  return normalizeUsername(username).toLocaleLowerCase('zh-CN')
+}
+
+function validateCredentials(username, password) {
+  const name = normalizeUsername(username)
+  if (!USERNAME_PATTERN.test(name)) {
+    return '用户名需为 2-20 个中文、字母、数字、下划线或短横线。'
   }
-  const returnTo = payload?.returnTo || '#/'
+  if (typeof password !== 'string' || password.length < 4) return '密码至少 4 位。'
+  if (password.length > 40) return '密码太长了。'
+  return ''
+}
 
-  if (!code) return errorRedirect(request, returnTo, '微信没有返回授权 code。')
-  if (!appid || !secret) return errorRedirect(request, returnTo, '服务端缺少 WECHAT_APPID 或 WECHAT_APPSECRET。')
+function createUserId() {
+  if (typeof randomUUID === 'function') return `u_${randomUUID().replace(/-/g, '').slice(0, 18)}`
+  return `u_${randomBytes(12).toString('hex')}`
+}
 
-  const tokenUrl = new URL('https://api.weixin.qq.com/sns/oauth2/access_token')
-  tokenUrl.searchParams.set('appid', appid)
-  tokenUrl.searchParams.set('secret', secret)
-  tokenUrl.searchParams.set('code', code)
-  tokenUrl.searchParams.set('grant_type', 'authorization_code')
+function hashPassword(password) {
+  const salt = randomBytes(16).toString('base64url')
+  const hash = scryptSync(password, salt, 64).toString('base64url')
+  return `scrypt:v1:${salt}:${hash}`
+}
 
-  const result = await fetchJson(tokenUrl)
-  if (!result.ok || result.data.errcode || !result.data.openid) {
-    return errorRedirect(request, returnTo, result.data.errmsg || '微信授权换取 openid 失败。')
+function verifyPassword(password, storedHash) {
+  const [, version, salt, expected] = String(storedHash || '').split(':')
+  if (version !== 'v1' || !salt || !expected) return false
+  const expectedBuffer = Buffer.from(expected, 'base64url')
+  const actualBuffer = scryptSync(password, salt, expectedBuffer.length)
+  return expectedBuffer.length === actualBuffer.length && timingSafeEqual(expectedBuffer, actualBuffer)
+}
+
+function hashToken(token) {
+  return createHash('sha256').update(token).digest('hex')
+}
+
+function getBearerToken(headers) {
+  const header = headers.authorization || ''
+  return header.startsWith('Bearer ') ? header.slice(7) : ''
+}
+
+function publicSession(session) {
+  return {
+    token: session.token,
+    userId: session.userId,
+    username: session.username,
+    expiresAt: session.expiresAt,
+  }
+}
+
+async function createSession(user) {
+  const issuedAt = new Date()
+  const token = randomBytes(32).toString('base64url')
+  const record = {
+    tokenHash: hashToken(token),
+    userId: user.userId,
+    username: user.username,
+    createdAt: issuedAt.toISOString(),
+    lastSeenAt: issuedAt.toISOString(),
+    expiresAt: addSeconds(issuedAt, SESSION_TTL_SECONDS),
+  }
+  await setDoc(SESSION_COLLECTION, record.tokenHash, record)
+  return publicSession({ ...record, token })
+}
+
+async function requireSession(request) {
+  const token = getBearerToken(request.headers)
+  if (!token) {
+    return { ok: false, status: 401, error: 'NO_TOKEN', message: '请先登录账号。' }
+  }
+  if (token.startsWith('mock.')) {
+    return { ok: false, status: 401, error: 'MOCK_TOKEN', message: '本地演示账号不能访问真实云端接口。' }
   }
 
-  let token
+  const tokenHash = hashToken(token)
+  const record = await readDoc(SESSION_COLLECTION, tokenHash)
+  if (!record?.userId) {
+    return { ok: false, status: 401, error: 'BAD_TOKEN', message: '登录已失效,请重新登录。' }
+  }
+  if (record.expiresAt && new Date(record.expiresAt).getTime() < Date.now()) {
+    return { ok: false, status: 401, error: 'TOKEN_EXPIRED', message: '登录已过期,请重新登录。' }
+  }
+
+  record.lastSeenAt = nowIso()
+  await setDoc(SESSION_COLLECTION, tokenHash, record)
+  return { ok: true, session: record }
+}
+
+function validateSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+    return '没有收到可保存的游戏进度。'
+  }
+
+  const byteLength = Buffer.byteLength(JSON.stringify(snapshot), 'utf8')
+  if (byteLength > MAX_SAVE_BYTES) {
+    return `云存档太大了,当前 ${Math.ceil(byteLength / 1024)}KB,上限 ${Math.floor(MAX_SAVE_BYTES / 1024)}KB。`
+  }
+
+  if (snapshot.progress && typeof snapshot.progress !== 'object') return 'progress 字段格式不正确。'
+  if (snapshot.wrongQuestions && !Array.isArray(snapshot.wrongQuestions)) return 'wrongQuestions 字段格式不正确。'
+  if (snapshot.highScores && typeof snapshot.highScores !== 'object') return 'highScores 字段格式不正确。'
+  if (snapshot.achievements && !Array.isArray(snapshot.achievements)) return 'achievements 字段格式不正确。'
+  if (snapshot.settings && typeof snapshot.settings !== 'object') return 'settings 字段格式不正确。'
+
+  return ''
+}
+
+async function register(request) {
+  const { username, password } = request.body || {}
+  const credentialError = validateCredentials(username, password)
+  if (credentialError) {
+    return json(400, { ok: false, error: 'BAD_CREDENTIALS', message: credentialError })
+  }
+
+  const name = normalizeUsername(username)
+  const usernameLower = usernameKey(name)
+
   try {
-    token = createSessionToken(result.data.openid)
+    const existing = await findUserByUsername(usernameLower)
+    if (existing) {
+      return json(409, { ok: false, error: 'USERNAME_EXISTS', message: '这个用户名已经被注册了,换一个吧。' })
+    }
+
+    const user = {
+      userId: createUserId(),
+      username: name,
+      usernameLower,
+      passwordHash: hashPassword(password),
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+      schemaVersion: 1,
+    }
+    await setDoc(USER_COLLECTION, user.userId, user)
+    return json(200, { ok: true, ...(await createSession(user)) })
   } catch (error) {
-    return errorRedirect(request, returnTo, error.message)
+    return json(500, {
+      ok: false,
+      error: 'REGISTER_FAILED',
+      message: `账号注册失败:${error.message}`,
+    })
   }
-
-  return redirect(authCallbackUrl(request, {
-    token,
-    uid: maskId(result.data.openid),
-    returnTo,
-  }))
 }
 
-function requireSession(request) {
-  return verifySessionToken(getBearerToken(request.headers))
+async function login(request) {
+  const { username, password } = request.body || {}
+  const name = normalizeUsername(username)
+  if (!name || typeof password !== 'string') {
+    return json(400, { ok: false, error: 'BAD_CREDENTIALS', message: '请输入用户名和密码。' })
+  }
+
+  try {
+    const user = await findUserByUsername(usernameKey(name))
+    if (!user || !verifyPassword(password, user.passwordHash)) {
+      return json(401, { ok: false, error: 'LOGIN_FAILED', message: '用户名或密码不对。' })
+    }
+
+    user.lastLoginAt = nowIso()
+    user.updatedAt = nowIso()
+    await setDoc(USER_COLLECTION, user.userId, user)
+    return json(200, { ok: true, ...(await createSession(user)) })
+  } catch (error) {
+    return json(500, {
+      ok: false,
+      error: 'LOGIN_FAILED',
+      message: `账号登录失败:${error.message}`,
+    })
+  }
 }
 
 async function getProgress(request) {
-  const session = requireSession(request)
+  const session = await requireSession(request)
   if (!session.ok) return json(session.status, session)
 
   try {
-    const record = await readSave(session.payload.sub)
+    const record = await readDoc(SAVE_COLLECTION, session.session.userId)
     return json(200, {
       ok: true,
       data: record?.data || null,
       updatedAt: record?.updatedAt || null,
+      userId: session.session.userId,
+      username: session.session.username,
     })
   } catch (error) {
     return json(500, {
@@ -301,24 +316,24 @@ async function getProgress(request) {
 }
 
 async function postProgress(request) {
-  const session = requireSession(request)
+  const session = await requireSession(request)
   if (!session.ok) return json(session.status, session)
 
   const snapshot = request.body?.data
-  if (!snapshot || typeof snapshot !== 'object') {
-    return json(400, {
-      ok: false,
-      error: 'BAD_SAVE_DATA',
-      message: '没有收到可保存的游戏进度。',
-    })
+  const snapshotError = validateSnapshot(snapshot)
+  if (snapshotError) {
+    return json(400, { ok: false, error: 'BAD_SAVE_DATA', message: snapshotError })
   }
 
   try {
-    const record = await writeSave(session.payload.sub, snapshot)
-    return json(200, {
-      ok: true,
-      updatedAt: record.updatedAt,
-    })
+    const record = {
+      userId: session.session.userId,
+      schemaVersion: 1,
+      updatedAt: nowIso(),
+      data: snapshot,
+    }
+    await setDoc(SAVE_COLLECTION, session.session.userId, record)
+    return json(200, { ok: true, updatedAt: record.updatedAt })
   } catch (error) {
     return json(500, {
       ok: false,
@@ -326,6 +341,113 @@ async function postProgress(request) {
       message: `CloudBase 数据库保存失败:${error.message}`,
     })
   }
+}
+
+function buildQuestionStats() {
+  const byChapter = {}
+  const byLevel = {}
+  const byDifficulty = {}
+  const byType = {}
+  const levels = chapters.flatMap((chapter) =>
+    (chapter.levels || []).map((level) => ({
+      chapterId: chapter.id,
+      chapterTitle: chapter.title,
+      levelId: level.id,
+      levelTitle: level.title,
+      order: level.order,
+    }))
+  )
+
+  for (const chapter of chapters) byChapter[chapter.id] = 0
+  for (const level of levels) byLevel[level.levelId] = 0
+
+  for (const question of questions) {
+    byChapter[question.chapterId] = (byChapter[question.chapterId] || 0) + 1
+    byLevel[question.levelId] = (byLevel[question.levelId] || 0) + 1
+    byDifficulty[question.difficulty] = (byDifficulty[question.difficulty] || 0) + 1
+    byType[question.type] = (byType[question.type] || 0) + 1
+  }
+
+  return {
+    status: QUESTION_BANK_STATUS,
+    totalQuestions: questions.length,
+    totalChapters: chapters.length,
+    totalLevels: levels.length,
+    byChapter,
+    byLevel,
+    byDifficulty,
+    byType,
+    levels,
+  }
+}
+
+function questionBankIssues() {
+  const stats = buildQuestionStats()
+  const warnings = []
+  for (const level of stats.levels) {
+    const count = stats.byLevel[level.levelId] || 0
+    if (count < 3) warnings.push(`关卡 ${level.levelId} 题量不足 3 题,当前 ${count} 题。`)
+  }
+  return {
+    errors: [],
+    warnings,
+    teacherReviewRequired: true,
+  }
+}
+
+function questionPack() {
+  return json(200, {
+    ok: true,
+    schemaVersion: 1,
+    status: QUESTION_BANK_STATUS,
+    chapters,
+    questions,
+    achievements,
+    stats: buildQuestionStats(),
+    validation: questionBankIssues(),
+  })
+}
+
+function getChapters() {
+  return json(200, { ok: true, data: chapters, count: chapters.length })
+}
+
+function filterQuestions(query = {}) {
+  return questions.filter((question) => {
+    if (query.id && question.id !== query.id) return false
+    if (query.chapterId && question.chapterId !== query.chapterId) return false
+    if (query.levelId && question.levelId !== query.levelId) return false
+    if (query.difficulty && question.difficulty !== query.difficulty) return false
+    if (query.type && question.type !== query.type) return false
+    return true
+  })
+}
+
+function getQuestions(request) {
+  const data = filterQuestions(request.query)
+  return json(200, {
+    ok: true,
+    data,
+    count: data.length,
+    status: QUESTION_BANK_STATUS,
+  })
+}
+
+function getQuestionById(route) {
+  const id = decodeURIComponent(route.replace('/questions/', ''))
+  const question = questions.find((item) => item.id === id)
+  if (!question) {
+    return json(404, { ok: false, error: 'QUESTION_NOT_FOUND', message: `没有找到题目:${id}` })
+  }
+  return json(200, { ok: true, data: question, status: QUESTION_BANK_STATUS })
+}
+
+function getQuestionStats() {
+  return json(200, {
+    ok: true,
+    stats: buildQuestionStats(),
+    validation: questionBankIssues(),
+  })
 }
 
 function health() {
@@ -339,12 +461,18 @@ function health() {
   return json(200, {
     ok: true,
     cloudbase: true,
+    authMode: 'username_password',
     databaseConfigured,
-    wechatAppid: Boolean(env('WECHAT_APPID')),
-    wechatSecret: Boolean(env('WECHAT_APPSECRET')),
-    sessionSecret: Boolean(env('SESSION_SECRET')),
-    frontendOrigin: env('FRONTEND_ORIGIN', ''),
-    saveCollection: SAVE_COLLECTION,
+    collections: {
+      users: USER_COLLECTION,
+      saves: SAVE_COLLECTION,
+      sessions: SESSION_COLLECTION,
+    },
+    questionBank: {
+      status: QUESTION_BANK_STATUS,
+      totalQuestions: questions.length,
+      totalLevels: buildQuestionStats().totalLevels,
+    },
   })
 }
 
@@ -353,16 +481,29 @@ async function handleRequest(request) {
 
   const route = normalizePath(request.path)
   if (route === '/health' && request.method === 'GET') return health()
-  if (route === '/wechat-start' && request.method === 'GET') return wechatStart(request)
-  if (route === '/wechat-callback' && request.method === 'GET') return wechatCallback(request)
+  if (route === '/register' && request.method === 'POST') return register(request)
+  if (route === '/login' && request.method === 'POST') return login(request)
   if (route === '/progress' && request.method === 'GET') return getProgress(request)
   if (route === '/progress' && request.method === 'POST') return postProgress(request)
+  if (route === '/question-pack' && request.method === 'GET') return questionPack()
+  if (route === '/chapters' && request.method === 'GET') return getChapters()
+  if (route === '/questions' && request.method === 'GET') return getQuestions(request)
+  if (route.startsWith('/questions/') && request.method === 'GET') return getQuestionById(route)
+  if (route === '/question-stats' && request.method === 'GET') return getQuestionStats()
 
   return json(404, {
     ok: false,
     error: 'NOT_FOUND',
     message: `没有这个接口:${route}`,
   })
+}
+
+function normalizePath(pathname) {
+  const clean = (pathname || '/').split('?')[0].replace(/\/+$/, '') || '/'
+  const apiIndex = clean.indexOf('/api/')
+  if (apiIndex >= 0) return clean.slice(apiIndex + 4)
+  if (clean === '/api') return '/'
+  return clean
 }
 
 function parseQuery(rawQueryString = '', queryStringParameters = {}) {
@@ -381,6 +522,12 @@ function parseBody(body, isBase64Encoded) {
   } catch {
     return text
   }
+}
+
+function originFromRequest(request) {
+  const proto = request.headers['x-forwarded-proto'] || 'https'
+  const host = request.headers['x-forwarded-host'] || request.headers.host
+  return host ? `${proto}://${host}` : env('FRONTEND_ORIGIN', '')
 }
 
 function requestFromEvent(event = {}) {
@@ -435,8 +582,51 @@ function writeHttpResponse(res, response) {
   res.end(response.body || '')
 }
 
+function createMemoryDatabase() {
+  const stores = new Map()
+  function storeFor(name) {
+    if (!stores.has(name)) stores.set(name, new Map())
+    return stores.get(name)
+  }
+  return {
+    collection(name) {
+      const store = storeFor(name)
+      return {
+        doc(id) {
+          return {
+            async get() {
+              return { data: store.get(id) || null }
+            },
+            async set(payload) {
+              store.set(id, payload)
+              return { ok: true }
+            },
+          }
+        },
+        where(query) {
+          return {
+            async get() {
+              const rows = [...store.values()].filter((row) =>
+                Object.entries(query || {}).every(([key, value]) => row?.[key] === value)
+              )
+              return { data: rows }
+            },
+          }
+        },
+      }
+    },
+    __stores: stores,
+  }
+}
+
 exports.main = async (event, context) => {
   return handleRequest(requestFromEvent(event, context))
+}
+
+exports.__test = {
+  createMemoryDatabase,
+  handleRequest,
+  setDatabaseForTests,
 }
 
 if (require.main === module) {

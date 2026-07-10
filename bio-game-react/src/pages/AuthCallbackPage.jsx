@@ -2,13 +2,19 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, XCircle } from 'lucide-react'
 import { createMockSession, saveAuthSession } from '../utils/auth.js'
+import { useDnaStage } from '../context/DnaStageContext.jsx'
 
 export default function AuthCallbackPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  const { setStageMode } = useDnaStage()
   const [message, setMessage] = useState('正在完成微信登录...')
   const [ok, setOk] = useState(false)
   const returnTo = useMemo(() => params.get('returnTo') || '#/', [params])
+
+  useEffect(() => {
+    setStageMode('utility')
+  }, [setStageMode])
 
   useEffect(() => {
     const error = params.get('error')

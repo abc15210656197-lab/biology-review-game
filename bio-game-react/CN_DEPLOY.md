@@ -1,6 +1,6 @@
 # 国内发布说明
 
-基础离线版是纯前端静态网页;微信授权版需要 CloudBase 静态网站托管、HTTP 云函数和数据库。
+基础离线版是纯前端静态网页;账号云存档版需要 CloudBase 静态网站托管、HTTP 云函数和数据库。
 
 老师现在确认的正式路径是:
 
@@ -23,32 +23,32 @@ D:\生物游戏\生命闯关-国内发布包-20260619.zip
 
 ## 推荐方案: 腾讯云 CloudBase
 
-如果目标是“生物老师在国内可以直接打开,并支持微信授权登录”,优先使用腾讯云 CloudBase。
+如果目标是“生物老师在国内可以直接打开,并支持账号云存档”,优先使用腾讯云 CloudBase。
 
 原因:
 
 - CloudBase 支持静态网站托管。
-- CloudBase 支持云函数,可处理微信授权回调。
-- CloudBase 数据库可按微信 `openid` 保存进度。
+- CloudBase 支持云函数,可处理注册、登录和进度同步。
+- CloudBase 数据库可按用户 id 保存进度。
 - GitHub Actions 可自动构建并部署,适合 Codex / Howl 开分支或 PR 后合并发布。
 
 需要的外部条件:
 
 - 腾讯云账号
 - CloudBase 环境
-- 微信网页授权 AppID / AppSecret
+- 账号云函数接口
 - 一个正式访问域名,建议使用已备案自定义域名
 
 发布步骤:
 
 1. 在 CloudBase 创建环境,开启静态托管、云函数、数据库。
-2. 创建数据库集合 `bio_game_saves`。
-3. 配置 `api` 云函数环境变量: `WECHAT_APPID`、`WECHAT_APPSECRET`、`SESSION_SECRET`、`FRONTEND_ORIGIN`、`CLOUDBASE_ENV_ID`。
-4. 在 GitHub 私有仓库配置 Secrets:`TCB_SECRET_ID`、`TCB_SECRET_KEY`、`CLOUDBASE_ENV_ID`。
+2. 创建数据库集合 `bio_game_users`、`bio_game_sessions`、`bio_game_saves`。
+3. 部署 `api` HTTP 云函数,它会处理注册、登录、会话、云存档和题库只读接口。
+4. 在 GitHub 私有仓库配置 Secrets:`TCB_SECRET_ID`、`TCB_SECRET_KEY`、`CLOUDBASE_ENV_ID`、`VITE_API_BASE`。
 5. 合并代码到 `main`,由 `.github/workflows/deploy-cloudbase.yml` 自动部署。
 6. 把 CloudBase 固定链接或绑定域名后的链接发给老师。
 
-详细步骤见 `CLOUDBASE_WECHAT_DEPLOY.md`。
+详细步骤见 `CLOUDBASE_ACCOUNT_DEPLOY.md`。
 
 ## 静态离线包仍可作为备用
 
@@ -58,11 +58,11 @@ Codex 已在 2026-06-19 生成国内发布包:
 D:\生物游戏\生命闯关-国内发布包-20260619.zip
 ```
 
-这个包适合没有登录和云同步的离线/静态备用发布。它不能单独实现微信授权。
+这个包适合没有登录和云同步的离线/静态备用发布。它不能单独实现账号云存档。
 
 ## 备选方案: 腾讯云 COS + 已备案域名
 
-如果只要免登录静态版,可把 `dist/` 上传到腾讯云 COS 静态网站托管并绑定已备案自定义域名。它不包含微信授权云函数和云端存档。
+如果只要免登录静态版,可把 `dist/` 上传到腾讯云 COS 静态网站托管并绑定已备案自定义域名。它不包含账号云函数和云端存档。
 
 ## 备选方案: 阿里云 OSS
 
@@ -95,7 +95,7 @@ npx.cmd --yes edgeone makers deploy ".\生命闯关-国内发布包-20260619.zip
 
 ## 不推荐只用 GitHub Pages 作为国内交付链接
 
-GitHub Pages 很适合项目备份和普通在线展示,但国内访问稳定性不可控。如果老师和学生需要国内稳定访问,应把 GitHub Pages 作为备份,把腾讯云 CloudBase 作为微信授权版正式入口。
+GitHub Pages 很适合项目备份和普通在线展示,但国内访问稳定性不可控。如果老师和学生需要国内稳定访问,应把 GitHub Pages 作为备份,把腾讯云 CloudBase 作为账号云存档版正式入口。
 
 ## 发布后验收
 
@@ -106,6 +106,6 @@ GitHub Pages 很适合项目备份和普通在线展示,但国内访问稳定性
 - 任意关卡能答题并进入结果页。
 - 错题本、复习、成就、教师维护页能打开。
 - 未登录时能本机练习。
-- 微信授权后能上传和读取云端进度。
+- 注册登录后能上传和读取云端进度。
 - 不要求学生填写姓名、班级、学号或手机号。
 - 手机上打开没有明显横向滚动。

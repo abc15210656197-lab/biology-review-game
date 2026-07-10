@@ -8,4 +8,9 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   base: './',
+  // dev 端口：默认 5173；若设置了 PORT 环境变量则用它（供预览工具自动选端口）。
+  server: {
+    host: true,
+    port: process.env.PORT ? Number(process.env.PORT) : 5173,
+  },
 })
