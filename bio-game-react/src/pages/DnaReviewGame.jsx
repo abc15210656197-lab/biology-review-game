@@ -12,6 +12,11 @@ const MRNA_COMP = { A: 'A', T: 'U', C: 'C', G: 'G' }
 const RUNG_PER_LEVEL = 6
 const PITCH = 60
 const AUTO_ADVANCE_MS = 900
+const ENTRY_TO_SELECT_MS = 1180
+const EXTRACT_TO_TRANSCRIBE_MS = 820
+const STAGE_EXIT_MS = 260
+const QUESTION_EXIT_MS = 210
+const REWIND_MS = 1000
 
 const BASE_COLORS = {
   A: '#ff5567',
@@ -126,6 +131,21 @@ function useViewport() {
   }, [])
 
   return size
+}
+
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(() => (
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ))
+
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onChange = (event) => setReduced(event.matches)
+    query.addEventListener('change', onChange)
+    return () => query.removeEventListener('change', onChange)
+  }, [])
+
+  return reduced
 }
 
 function baseShape(letter, dir, bw, bh) {
@@ -939,11 +959,13 @@ function QuizOptions({ question, chosen, answered, onChoose, mobile }) {
 
 export default function DnaReviewGame() {
   const viewport = useViewport()
+  const reducedMotion = useReducedMotion()
   const levels = useMemo(() => levelDeck(), [])
   const timers = useRef([])
   const rafs = useRef([])
   const dragFrame = useRef(null)
   const autoAdvanceRef = useRef(null)
+  const questionExitRef = useRef(null)
   const quizStartedAtRef = useRef(null)
   const pendingDragDelta = useRef(0)
   const lastTxPaint = useRef(0)
@@ -970,6 +992,9 @@ export default function DnaReviewGame() {
   const [wrongAnswers, setWrongAnswers] = useState([])
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [elapsedMs, setElapsedMs] = useState(0)
+  const [questionLeaving, setQuestionLeaving] = useState(false)
+  const [questionStageLeaving, setQuestionStageLeaving] = useState(false)
+  const [resultLeaving, setResultLeaving] = useState(false)
 
   const mobile = viewport.w < 860
   const sp = mobile ? 30 : 35
@@ -994,10 +1019,12 @@ export default function DnaReviewGame() {
       rafs.current.forEach((raf) => cancelAnimationFrame(raf))
       if (dragFrame.current) cancelAnimationFrame(dragFrame.current)
       if (autoAdvanceRef.current) clearTimeout(autoAdvanceRef.current)
+      if (questionExitRef.current) clearTimeout(questionExitRef.current)
       timers.current = []
       rafs.current = []
       dragFrame.current = null
       autoAdvanceRef.current = null
+      questionExitRef.current = null
     }
   }, [])
 
@@ -1039,7 +1066,10 @@ export default function DnaReviewGame() {
   }, [dragging, selectedIndex, nodeGap, levels.length])
 
   function setTimer(callback, ms) {
-    const timer = setTimeout(callback, ms)
+    const timer = setTimeout(() => {
+      timers.current = timers.current.filter((item) => item !== timer)
+      callback()
+    }, ms)
     timers.current.push(timer)
     return timer
   }
@@ -1059,7 +1089,13 @@ export default function DnaReviewGame() {
   }
 
   function enterSelect() {
-    setPhase('select')
+    if (phase !== 'entry') return
+    if (reducedMotion) {
+      setPhase('select')
+      return
+    }
+    setPhase('entryToSelect')
+    setTimer(() => setPhase('select'), ENTRY_TO_SELECT_MS)
   }
 
   function startDrag(event) {
@@ -1130,7 +1166,9 @@ export default function DnaReviewGame() {
     const level = levels[index]
     if (!level) return []
     if (autoAdvanceRef.current) clearTimeout(autoAdvanceRef.current)
+    if (questionExitRef.current) clearTimeout(questionExitRef.current)
     autoAdvanceRef.current = null
+    questionExitRef.current = null
     quizStartedAtRef.current = null
     const pool = getQuestionsByLevel(level.chapterId, level.levelId)
     const chosen = sample(pool, Math.min(5, pool.length))
@@ -1144,14 +1182,13 @@ export default function DnaReviewGame() {
     setWrongAnswers([])
     setElapsedSeconds(0)
     setElapsedMs(0)
+    setQuestionLeaving(false)
+    setQuestionStageLeaving(false)
+    setResultLeaving(false)
     return chosen
   }
 
-  function startChapter(index = visualIndex) {
-    const sel = wrapLevelIndex(index, levels.length)
-    const prepared = prepareLevel(sel)
-    if (!prepared.length) return
-
+  function beginTranscription(sel) {
     const scaleF = mobile ? 1 : 1.04
     const gap = sp * scaleF
     const axPx = -(mobile ? 64 : 96)
@@ -1161,8 +1198,6 @@ export default function DnaReviewGame() {
     const duration = Math.min(4400, 1900 + span * 48)
 
     setSelectedIndex(sel)
-    setExtracting(true)
-    setTimer(() => setExtracting(false), 360)
     setTxSpan(span)
     setTxScrollEnd(tEnd)
     setTxScroll(0)
@@ -1170,25 +1205,59 @@ export default function DnaReviewGame() {
     setMrnaLift(false)
     setPhase('transcribe')
 
+    if (reducedMotion) {
+      setExtracting(false)
+      setTxScroll(tEnd)
+      setPhase('question')
+      setMrnaLift(true)
+      return
+    }
+
+    setTimer(() => setExtracting(false), 50)
+
     const t0 = performance.now()
     lastTxPaint.current = 0
     const tick = (now) => {
       const p = clamp((now - t0) / duration, 0, 1)
-      const ev = p < 0.1 ? 5 * p * p : 0.05 + ((p - 0.1) / 0.9) * 0.95
-      if (now - lastTxPaint.current >= 32 || p >= 1) {
+      const ev = smootherStep(p)
+      if (now - lastTxPaint.current >= (mobile ? 32 : 24) || p >= 1) {
         setTxScroll(ev * tEnd)
         lastTxPaint.current = now
       }
       if (p < 1) queueRaf(tick)
     }
     queueRaf(tick)
-    setTimer(() => setTxFade(true), duration - 450)
+    setTimer(() => setTxFade(true), Math.max(0, duration - 480))
     setTimer(() => {
       setPhase('question')
       setTxFade(false)
       setMrnaLift(false)
-      setTimer(() => setMrnaLift(true), 60)
-    }, duration + 600)
+      setTimer(() => setMrnaLift(true), 45)
+    }, duration + 40)
+  }
+
+  function startChapter(index = visualIndex) {
+    if (phase !== 'select' && phase !== 'result') return
+    const sel = wrapLevelIndex(index, levels.length)
+
+    if (phase === 'result') {
+      if (resultLeaving) return
+      setResultLeaving(true)
+      setTimer(() => {
+        const prepared = prepareLevel(sel)
+        if (!prepared.length) return
+        setExtracting(false)
+        beginTranscription(sel)
+      }, reducedMotion ? 0 : STAGE_EXIT_MS)
+      return
+    }
+
+    const prepared = prepareLevel(sel)
+    if (!prepared.length) return
+    setSelectedIndex(sel)
+    setExtracting(true)
+    setPhase('extract')
+    setTimer(() => beginTranscription(sel), reducedMotion ? 0 : EXTRACT_TO_TRANSCRIBE_MS)
   }
 
   function chooseOption(option) {
@@ -1217,16 +1286,24 @@ export default function DnaReviewGame() {
     setWrongAnswers(nextWrongAnswers)
 
     if (autoAdvanceRef.current) clearTimeout(autoAdvanceRef.current)
+    if (questionExitRef.current) clearTimeout(questionExitRef.current)
+    const finishing = qIndex + 1 >= quizQuestions.length
+    questionExitRef.current = window.setTimeout(() => {
+      questionExitRef.current = null
+      setQuestionLeaving(true)
+      if (finishing) setQuestionStageLeaving(true)
+    }, reducedMotion ? 0 : Math.max(0, AUTO_ADVANCE_MS - QUESTION_EXIT_MS))
     autoAdvanceRef.current = window.setTimeout(() => {
       autoAdvanceRef.current = null
-      if (qIndex + 1 >= quizQuestions.length) {
+      if (finishing) {
         finishQuiz({ scoreValue: nextScore, wrongAnswersValue: nextWrongAnswers, maxComboValue: nextMaxCombo })
       } else {
         setQIndex((value) => value + 1)
         setAnswer(null)
         setAnswered(false)
+        setQuestionLeaving(false)
       }
-    }, AUTO_ADVANCE_MS)
+    }, reducedMotion ? 0 : AUTO_ADVANCE_MS)
   }
 
   function finishQuiz({ scoreValue = score, wrongAnswersValue = wrongAnswers, maxComboValue = maxCombo } = {}) {
@@ -1260,23 +1337,52 @@ export default function DnaReviewGame() {
       totalCorrect: (oldProgress.totalCorrect || 0) + scoreValue,
     })
     unlockAchievements(evaluateAchievements({ justFinishedQuiz: true, maxCombo: maxComboValue }))
+    setResultLeaving(false)
     setPhase('result')
   }
 
-  function backToSelect() {
+  function beginRewind() {
     if (autoAdvanceRef.current) clearTimeout(autoAdvanceRef.current)
+    if (questionExitRef.current) clearTimeout(questionExitRef.current)
     autoAdvanceRef.current = null
+    questionExitRef.current = null
     quizStartedAtRef.current = null
     setPhase('rewind')
     setMrnaLift(false)
     setDnaBack(false)
     setAnswer(null)
     setAnswered(false)
-    setTimer(() => setDnaBack(true), 60)
+    setQuestionLeaving(false)
+    setQuestionStageLeaving(false)
+    setResultLeaving(false)
+    setTimer(() => setDnaBack(true), reducedMotion ? 0 : 60)
     setTimer(() => {
       setPhase('select')
       setDnaBack(false)
-    }, 1000)
+    }, reducedMotion ? 0 : REWIND_MS)
+  }
+
+  function backToSelect() {
+    if (phase !== 'question' && phase !== 'result') return
+    if (phase === 'question' && questionStageLeaving) return
+    if (phase === 'result' && resultLeaving) return
+    if (autoAdvanceRef.current) clearTimeout(autoAdvanceRef.current)
+    if (questionExitRef.current) clearTimeout(questionExitRef.current)
+    autoAdvanceRef.current = null
+    questionExitRef.current = null
+
+    if (reducedMotion) {
+      beginRewind()
+      return
+    }
+
+    if (phase === 'question') {
+      setQuestionLeaving(true)
+      setQuestionStageLeaving(true)
+    } else {
+      setResultLeaving(true)
+    }
+    setTimer(beginRewind, STAGE_EXIT_MS)
   }
 
   function retry() {
@@ -1287,37 +1393,56 @@ export default function DnaReviewGame() {
     startChapter(selectedIndex + 1)
   }
 
+  const entryScrollI = Math.max(0, (levels.length - 1) * RUNG_PER_LEVEL - 24)
+  const entryWrapTransform = mobile
+    ? `translate(${viewport.w * -0.38}px,${viewport.h * 0.3}px) scale3d(${0.88 * entryK},${0.88 * entryK},${entryK}) rotateZ(38deg) rotateY(-24deg)`
+    : `translate(${viewport.w * -0.25}px,${viewport.h * 0.26}px) scale3d(${1.02 * entryK},${1.02 * entryK},${entryK}) rotateZ(38deg) rotateY(-30deg)`
+  const selectScrollI = selectedIndex * RUNG_PER_LEVEL
+    - (phase === 'select' ? dragDelta / sp : 0)
+    + (phase === 'transcribe' ? txScroll : 0)
+  const selectOffX = mobile ? 0 : cx - viewport.w / 2
+  const selectWrapTransform = `translate(${selectOffX}px,${bandY}px) scale(${mobile ? 1 : 1.04}) rotateZ(0deg) rotateY(0deg)`
+  const questionTopY = mobile ? viewport.h * 0.13 : viewport.h * 0.14
+  const questionWrapTransform = `translate(${selectOffX}px,${questionTopY}px) scale(${mobile ? 0.72 : 0.58}) rotateZ(0deg) rotateY(0deg)`
+
   let scrollI
   let doUnwind
   let spinning
   let wrapTransform
-  if (phase === 'entry') {
-    scrollI = Math.max(0, (levels.length - 1) * RUNG_PER_LEVEL - 24)
+  if (phase === 'entry' || phase === 'entryToSelect') {
+    scrollI = entryScrollI
     doUnwind = false
     spinning = true
-    wrapTransform = mobile
-      ? `translate(${viewport.w * -0.38}px,${viewport.h * 0.3}px) scale3d(${0.88 * entryK},${0.88 * entryK},${entryK}) rotateZ(38deg) rotateY(-24deg)`
-      : `translate(${viewport.w * -0.25}px,${viewport.h * 0.26}px) scale3d(${1.02 * entryK},${1.02 * entryK},${entryK}) rotateZ(38deg) rotateY(-30deg)`
-  } else if (phase === 'select' || phase === 'transcribe' || phase === 'rewind') {
-    scrollI = selectedIndex * RUNG_PER_LEVEL - (phase === 'select' ? dragDelta / sp : 0) + (phase === 'transcribe' ? txScroll : 0)
+    wrapTransform = entryWrapTransform
+  } else if (phase === 'select' || phase === 'extract' || phase === 'transcribe' || phase === 'rewind') {
+    scrollI = selectScrollI
     doUnwind = true
     spinning = false
-    const offX = mobile ? 0 : cx - viewport.w / 2
-    wrapTransform = `translate(${offX}px,${bandY}px) scale(${mobile ? 1 : 1.04}) rotateZ(0deg) rotateY(0deg)`
+    wrapTransform = selectWrapTransform
   } else {
     scrollI = selectedIndex * RUNG_PER_LEVEL
     doUnwind = true
     spinning = false
-    const offX = mobile ? 0 : cx - viewport.w / 2
-    const topY = mobile ? viewport.h * 0.13 : viewport.h * 0.14
-    wrapTransform = `translate(${offX}px,${topY}px) scale(${mobile ? 0.72 : 0.58}) rotateZ(0deg) rotateY(0deg)`
+    wrapTransform = questionWrapTransform
   }
 
-  const helixHidden = phase === 'question' || phase === 'result'
+  const helixHidden = phase === 'question' || phase === 'result' || phase === 'entryToSelect'
   const helixFaded = helixHidden || (phase === 'transcribe' && txFade) || (phase === 'rewind' && !dnaBack)
   const helix = useMemo(
-    () => (helixHidden ? null : buildHelix({ levels, viewport, mobile, scrollI, doUnwind, spinning, extracting })),
-    [doUnwind, extracting, helixHidden, levels, mobile, scrollI, spinning, viewport]
+    () => (helixHidden ? null : buildHelix({ levels, viewport, mobile, scrollI, doUnwind, spinning, extracting: false })),
+    [doUnwind, helixHidden, levels, mobile, scrollI, spinning, viewport]
+  )
+  const entryBridgeHelix = useMemo(
+    () => (phase === 'entryToSelect'
+      ? buildHelix({ levels, viewport, mobile, scrollI: entryScrollI, doUnwind: false, spinning: true, extracting: false })
+      : null),
+    [entryScrollI, levels, mobile, phase, viewport]
+  )
+  const selectBridgeHelix = useMemo(
+    () => (phase === 'entryToSelect'
+      ? buildHelix({ levels, viewport, mobile, scrollI: selectedIndex * RUNG_PER_LEVEL, doUnwind: true, spinning: false, extracting: false })
+      : null),
+    [levels, mobile, phase, selectedIndex, viewport]
   )
   const mrnaEl = useMemo(
     () => buildMrna({
@@ -1346,8 +1471,14 @@ export default function DnaReviewGame() {
     top: 0,
     transformStyle: 'preserve-3d',
     transform: wrapTransform,
-    opacity: extracting || helixFaded ? 0 : 1,
+    opacity: helixFaded ? 0 : 1,
     transition: 'transform 1.25s cubic-bezier(.6,0,.2,1), opacity .9s ease',
+  }
+  const bridgeWrapBase = {
+    position: 'absolute',
+    left: '50%',
+    top: 0,
+    transformStyle: 'preserve-3d',
   }
   const selHeaderStyle = mobile
     ? { position: 'absolute', left: 0, right: 0, top: bandY - 150, textAlign: 'center', pointerEvents: 'none', zIndex: 31, transform: 'translateZ(0)' }
@@ -1364,40 +1495,57 @@ export default function DnaReviewGame() {
   const resultOuterStyle = { position: 'absolute', inset: 0, zIndex: 30, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', overflowY: 'auto', padding: mobile ? '128px 20px 40px' : '210px 24px 48px', transform: 'translateZ(0)' }
   const feedbackCorrect = answer === currentQuestion?.answer
   const accuracy = quizQuestions.length ? score / quizQuestions.length : 0
+  const selectUiClass = phase === 'entryToSelect'
+    ? 'dna-select-stage-bridge'
+    : phase === 'extract'
+      ? 'dna-stage-exit'
+      : ''
 
   return (
     <main className="dna-review-app" style={{ background: appBg }}>
       <div style={{ position: 'absolute', width: '62vmax', height: '62vmax', left: '-12vmax', top: '-22vmax', borderRadius: '50%', background: 'radial-gradient(circle, rgba(62,168,255,.13), transparent 64%)', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', width: '56vmax', height: '56vmax', right: '-16vmax', bottom: '-20vmax', borderRadius: '50%', background: 'radial-gradient(circle, rgba(47,227,154,.09), transparent 64%)', pointerEvents: 'none' }} />
 
-      <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 0, isolation: 'isolate', contain: 'paint', perspective: phase === 'entry' ? 1500 * entryK : 'none', perspectiveOrigin: phase === 'entry' ? '20% 30%' : `${cx}px ${bandY}px` }}>
-        <div style={helixWrapStyle}>{helix}</div>
-      </div>
+      {phase === 'entryToSelect' ? (
+        <>
+          <div className="dna-helix-layer dna-helix-entry-out" style={{ perspective: 1500 * entryK, perspectiveOrigin: '20% 30%' }}>
+            <div style={{ ...bridgeWrapBase, transform: entryWrapTransform }}>{entryBridgeHelix}</div>
+          </div>
+          <div className="dna-helix-layer dna-helix-select-in" style={{ perspective: 'none', perspectiveOrigin: `${cx}px ${bandY}px` }}>
+            <div style={{ ...bridgeWrapBase, transform: selectWrapTransform }}>{selectBridgeHelix}</div>
+          </div>
+        </>
+      ) : (
+        <div className="dna-helix-layer" style={{ perspective: phase === 'entry' ? 1500 * entryK : 'none', perspectiveOrigin: phase === 'entry' ? '20% 30%' : `${cx}px ${bandY}px` }}>
+          <div style={helixWrapStyle}>{helix}</div>
+        </div>
+      )}
 
       <div style={{ position: 'absolute', inset: 0 }}>{mrnaEl}</div>
 
-      {phase === 'entry' ? (
-        <section className="fade-in" style={{ position: 'absolute', inset: 0, zIndex: 100, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', padding: '0 24px 9vh', textAlign: 'center', background: 'linear-gradient(to top, rgba(3,5,11,.92) 0%, rgba(3,5,11,.52) 34%, transparent 60%)', pointerEvents: 'none', transform: 'translateZ(0)', isolation: 'isolate' }}>
+      {phase === 'entry' || phase === 'entryToSelect' ? (
+        <section className={phase === 'entryToSelect' ? 'dna-stage dna-entry-stage-out' : 'dna-stage fade-in'} style={{ position: 'absolute', inset: 0, zIndex: 100, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', padding: '0 24px 9vh', textAlign: 'center', background: 'linear-gradient(to top, rgba(3,5,11,.92) 0%, rgba(3,5,11,.52) 34%, transparent 60%)', pointerEvents: 'none', transform: 'translateZ(0)', isolation: 'isolate' }}>
           <div style={{ pointerEvents: 'auto', maxWidth: 560, position: 'relative', zIndex: 101 }}>
             <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', letterSpacing: '.42em', fontSize: 12, color: '#5f9bdd', textTransform: 'uppercase', marginBottom: 20 }}>Biology · One-Shot Review</div>
             <h1 style={{ fontWeight: 700, fontSize: 'clamp(36px,6.4vw,72px)', margin: '0 0 12px', letterSpacing: '.05em', lineHeight: 1.04 }}>生命闯关</h1>
             <div style={{ fontSize: 'clamp(13px,1.6vw,16px)', color: '#8aa0c4', marginBottom: 34, letterSpacing: '.2em' }}>必修一 · DNA 碱基复习</div>
-            <button type="button" className="dna-glass-btn" onClick={enterSelect} style={glassBtn('#3ea8ff', { fontSize: '17px' })}>
+            <button type="button" className="dna-glass-btn" onClick={enterSelect} disabled={phase !== 'entry'} style={glassBtn('#3ea8ff', { fontSize: '17px' })}>
               进入解旋 <span style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', opacity: 0.8 }}>↘</span>
             </button>
           </div>
         </section>
       ) : null}
 
-      {phase === 'select' ? (
-        <section className="fade-in" style={{ position: 'absolute', inset: 0, zIndex: 30, transform: 'translateZ(0)' }}>
-          <div className={extracting ? 'fade-out' : ''} style={selHeaderStyle}>
+      {phase === 'entryToSelect' || phase === 'select' || phase === 'extract' ? (
+        <section style={{ position: 'absolute', inset: 0, zIndex: 30, transform: 'translateZ(0)' }}>
+          <div className={`${selectUiClass} ${extracting ? 'fade-out' : ''}`.trim()} style={selHeaderStyle}>
             <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', letterSpacing: '.34em', fontSize: 12, color: '#5f9bdd', textTransform: 'uppercase', marginBottom: 6 }}>Unwinding</div>
             <div style={{ fontSize: 'clamp(15px,2vw,19px)', color: '#cfe0f7', letterSpacing: '.14em' }}>拖动 DNA 解旋 · 点击碱基抽出章节</div>
           </div>
 
-          <div onPointerDown={startDrag} style={{ position: 'absolute', inset: 0, touchAction: 'none', cursor: dragging ? 'grabbing' : 'grab', zIndex: 20 }} />
+          {phase === 'select' ? <div onPointerDown={startDrag} style={{ position: 'absolute', inset: 0, touchAction: 'none', cursor: dragging ? 'grabbing' : 'grab', zIndex: 20 }} /> : null}
           <div
+            className={selectUiClass}
             style={{
               position: 'absolute',
               left: cx,
@@ -1430,14 +1578,14 @@ export default function DnaReviewGame() {
                 borderRadius: 5,
                 clipPath: 'polygon(0 0, 100% 0, 100% 80%, 50% 100%, 0 80%)',
                 boxShadow: `0 0 56px ${selColor}, inset 0 0 12px ${selColor}aa`,
-                animation: 'dna-fly-card .9s cubic-bezier(.3,.7,.2,1) forwards',
+                animation: 'dna-fly-card .82s cubic-bezier(.3,.7,.2,1) forwards',
                 pointerEvents: 'none',
                 zIndex: 6,
               }}
             />
           ) : null}
 
-          <div style={selCardWrapStyle}>
+          <div className={selectUiClass} style={selCardWrapStyle}>
             <div className={extracting ? '' : mobile ? 'cardpop-u' : 'cardpop-l'} style={selCardStyle}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                 <div style={chipStyle} />
@@ -1447,7 +1595,7 @@ export default function DnaReviewGame() {
                   <div style={{ fontSize: 12, color: '#6f86a8', fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', letterSpacing: '.08em' }}>{visualLevel.en}</div>
                 </div>
               </div>
-              <button type="button" className="dna-glass-btn" onClick={() => startChapter(visualIndex)} style={glassBtn('#8fb4e6', { color: '#eaf4ff' })}>进入此章 →</button>
+              <button type="button" className="dna-glass-btn" disabled={phase !== 'select'} onClick={() => startChapter(visualIndex)} style={glassBtn('#8fb4e6', { color: '#eaf4ff' })}>进入此章 →</button>
               <div style={{ fontSize: 12, color: '#5a6f90', letterSpacing: '.16em' }}>← 拖动 DNA 链 →</div>
             </div>
           </div>
@@ -1455,7 +1603,7 @@ export default function DnaReviewGame() {
       ) : null}
 
       {isTranscribe ? (
-        <section style={{ position: 'absolute', inset: 0, zIndex: 30, pointerEvents: 'none', transform: 'translateZ(0)' }}>
+        <section className={`dna-stage ${txFade ? 'dna-stage-exit' : 'dna-stage-enter'}`} style={{ position: 'absolute', inset: 0, zIndex: 30, pointerEvents: 'none', transform: 'translateZ(0)' }}>
           <div style={{ position: 'absolute', left: 0, right: 0, top: bandY - (mobile ? 120 : 140), textAlign: 'center' }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
               <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', fontSize: mobile ? 11 : 12, letterSpacing: '.34em', color: '#8fb4e6', textTransform: 'uppercase' }}>Transcribing</div>
@@ -1466,7 +1614,7 @@ export default function DnaReviewGame() {
       ) : null}
 
       {phase === 'question' && currentQuestion ? (
-        <section style={qOuterStyle}>
+        <section className={`dna-stage ${questionStageLeaving ? 'dna-stage-exit' : 'dna-stage-enter'}`} style={qOuterStyle}>
           <div style={qInnerStyle}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18, gap: 18 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
@@ -1487,7 +1635,7 @@ export default function DnaReviewGame() {
               <div style={{ height: '100%', width: `${progress}%`, background: 'linear-gradient(90deg, #8fb4e688, #8fb4e6)', boxShadow: '0 0 12px #8fb4e699', borderRadius: 99, transition: 'width .5s ease' }} />
             </div>
             <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', fontSize: 12, color: '#6f86a8', letterSpacing: '.1em', marginBottom: 16 }}>第 {qIndex + 1} / {quizQuestions.length} 题</div>
-            <article style={{ background: 'rgba(255,255,255,.028)', border: '1px solid rgba(120,150,200,.14)', borderRadius: 22, padding: 'clamp(18px,3vw,32px)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)', boxShadow: '0 22px 70px rgba(0,0,0,.25)' }}>
+            <article key={currentQuestion.id} className={questionLeaving ? 'dna-question-card-exit' : 'dna-question-card-enter'} style={{ background: 'rgba(255,255,255,.028)', border: '1px solid rgba(120,150,200,.14)', borderRadius: 22, padding: 'clamp(18px,3vw,32px)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)', boxShadow: '0 22px 70px rgba(0,0,0,.25)' }}>
               <h2 style={{ fontSize: 'clamp(17px,2.3vw,21px)', lineHeight: 1.55, color: '#eef4ff', margin: '0 0 20px', fontWeight: 600, overflowWrap: 'anywhere' }}>{currentQuestion.question}</h2>
               <QuizOptions question={currentQuestion} chosen={answer} answered={answered} onChoose={chooseOption} mobile={mobile} />
               {answered ? (
@@ -1505,7 +1653,7 @@ export default function DnaReviewGame() {
       ) : null}
 
       {phase === 'result' ? (
-        <section style={resultOuterStyle}>
+        <section className={`dna-stage ${resultLeaving ? 'dna-stage-exit' : 'dna-stage-enter'}`} style={resultOuterStyle}>
           <div style={{ textAlign: 'center', width: 'min(720px, 100%)' }}>
             <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', letterSpacing: '.34em', fontSize: 12, color: '#5f9bdd', textTransform: 'uppercase', marginBottom: 14 }}>Chapter Complete</div>
             <div style={{ fontSize: 'clamp(20px,2.6vw,26px)', fontWeight: 500, marginBottom: 30 }}>{selectedLevel.name}</div>

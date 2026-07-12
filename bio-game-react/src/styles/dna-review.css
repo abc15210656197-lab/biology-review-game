@@ -30,6 +30,7 @@ button {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  overflow: clip;
   color: #e8f0ff;
   font-family: var(--dna-font);
   letter-spacing: 0;
@@ -38,6 +39,104 @@ button {
 
 .dna-review-app button {
   border: 0;
+}
+
+.dna-helix-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  isolation: isolate;
+  contain: paint;
+  transform-origin: 50% 50%;
+}
+
+.dna-stage,
+.dna-select-stage-bridge,
+.dna-helix-entry-out,
+.dna-helix-select-in,
+.dna-question-card-enter,
+.dna-question-card-exit {
+  will-change: transform, opacity;
+}
+
+.dna-stage-enter {
+  animation: dna-stage-enter .46s cubic-bezier(.22, .72, .2, 1) both;
+}
+
+.dna-stage-exit {
+  animation: dna-stage-exit .26s cubic-bezier(.55, 0, .7, .35) both;
+  pointer-events: none !important;
+}
+
+.dna-entry-stage-out {
+  animation: dna-entry-stage-out .86s cubic-bezier(.4, 0, .25, 1) both;
+  pointer-events: none !important;
+}
+
+.dna-select-stage-bridge {
+  animation: dna-select-stage-bridge .68s cubic-bezier(.2, .75, .2, 1) .32s both;
+}
+
+.dna-helix-entry-out {
+  animation: dna-helix-entry-out 1.18s cubic-bezier(.4, 0, .2, 1) both;
+}
+
+.dna-helix-select-in {
+  animation: dna-helix-select-in 1.18s cubic-bezier(.35, 0, .18, 1) both;
+}
+
+.dna-question-card-enter {
+  animation: dna-question-card-enter .3s cubic-bezier(.2, .76, .2, 1) both;
+}
+
+.dna-question-card-exit {
+  animation: dna-question-card-exit .21s cubic-bezier(.5, 0, .72, .3) both;
+  pointer-events: none;
+}
+
+@keyframes dna-stage-enter {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.992); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes dna-stage-exit {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, -10px, 0) scale(.992); }
+}
+
+@keyframes dna-entry-stage-out {
+  0% { opacity: 1; transform: translate3d(0, 0, 0); }
+  55% { opacity: .72; }
+  100% { opacity: 0; transform: translate3d(0, -18px, 0); }
+}
+
+@keyframes dna-select-stage-bridge {
+  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(.99); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes dna-helix-entry-out {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  46% { opacity: .76; }
+  100% { opacity: 0; transform: translate3d(-1.5%, -1.5%, 0) scale(.985); }
+}
+
+@keyframes dna-helix-select-in {
+  0%, 18% { opacity: 0; transform: translate3d(0, 3.5%, 0) scale(1.025); }
+  58% { opacity: .68; }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes dna-question-card-enter {
+  from { opacity: 0; transform: translate3d(18px, 0, 0) scale(.995); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes dna-question-card-exit {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(-14px, 0, 0) scale(.995); }
 }
 
 .dna-glass-btn:hover,
@@ -70,6 +169,11 @@ button {
 
 .dna-option-btn {
   border: 0;
+}
+
+.dna-glass-btn:disabled,
+.dna-exit-btn:disabled {
+  cursor: default;
 }
 
 @keyframes dna-spinx {
