@@ -52,6 +52,17 @@ button {
   transform-origin: 50% 50%;
 }
 
+.dna-canvas-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  contain: strict;
+}
+
 .dna-stage,
 .dna-select-stage-bridge,
 .dna-helix-entry-out,
@@ -233,13 +244,6 @@ button {
 @keyframes txtOut {
   from { opacity: 1; filter: blur(0); transform: none; }
   to { opacity: 0; filter: blur(5px); transform: translateY(-5px); }
-}
-
-@keyframes dna-fly-card {
-  0% { opacity: 0; transform: translateY(8px) scale(.5) rotate(0deg); }
-  22% { opacity: 1; }
-  58% { opacity: 1; transform: translateY(-46px) scale(1.5) rotate(7deg); }
-  100% { opacity: 0; transform: translateY(-104px) scale(2.7) rotate(-4deg); }
 }
 
 @keyframes dna-bond-grow {
