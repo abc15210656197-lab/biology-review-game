@@ -79,15 +79,15 @@ export function getEntryTransform(viewport, mobile, entryK) {
   const aspect = viewport.w / Math.max(1, viewport.h)
   const tallDesktop = mobile ? 0 : smootherStep((1.15 - aspect) / 0.55)
   const portraitMobile = mobile ? smootherStep((0.92 - aspect) / 0.48) : 0
-  const scaleBoost = 1 + 0.42 * tallDesktop + 0.14 * portraitMobile
+  const scaleBoost = 1 + 0.72 * tallDesktop + 0.14 * portraitMobile
 
   return {
     scaleX: (mobile ? 0.88 : 1.02) * entryK * scaleBoost,
     scaleY: (mobile ? 0.88 : 1.02) * entryK * scaleBoost,
     scaleZ: entryK * scaleBoost,
-    translateX: viewport.w * (mobile ? -0.38 + 0.08 * portraitMobile : -0.25 + 0.18 * tallDesktop),
-    translateY: viewport.h * (mobile ? 0.3 + 0.04 * portraitMobile : 0.26 + 0.08 * tallDesktop),
-    rotateZ: 38 + 3.5 * Math.max(tallDesktop, portraitMobile),
+    translateX: viewport.w * (mobile ? -0.38 + 0.08 * portraitMobile : -0.25 + 0.1 * tallDesktop),
+    translateY: viewport.h * (mobile ? 0.3 + 0.04 * portraitMobile : 0.26 + 0.1 * tallDesktop),
+    rotateZ: 38 + (mobile ? 3.5 * portraitMobile : 8.5 * tallDesktop),
     rotateY: mobile ? -24 : -30,
     perspective: 1500 * entryK,
     originX: viewport.w * (0.2 + 0.05 * tallDesktop),
