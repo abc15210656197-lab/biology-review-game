@@ -4,6 +4,7 @@ import { sample } from '../utils/shuffle.js'
 import { getProgress, saveHighScore, saveProgress, syncWrongAfterSession, unlockAchievements } from '../utils/storage.js'
 import { evaluateAchievements } from '../utils/achievements.js'
 import { getTitle, studyAdvice, toScore } from '../utils/score.js'
+import { getMrnaRopeLift, MRNA_LIFT_DURATION } from '../utils/mrnaMotion.js'
 import DnaCanvasStage, { getEntryTransform, supportsDnaCanvas } from '../components/DnaCanvasStage.jsx'
 
 const BASES = ['A', 'T', 'C', 'G']
@@ -57,6 +58,10 @@ const LEVEL_EN = [
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value))
+}
+
+function lerp(from, to, progress) {
+  return from + (to - from) * progress
 }
 
 function smoothStep(value) {
@@ -570,6 +575,7 @@ function buildHelix({ levels, viewport, mobile, scrollI, doUnwind, spinning, ext
         height: 0,
         transformStyle: 'preserve-3d',
         transform: 'rotateX(8deg)',
+        animation: 'dna-spinx 4.2s linear infinite',
       }
     : {
         position: 'absolute',
@@ -600,7 +606,7 @@ function buildMrna({
   txSpan,
   txScroll,
   txScrollEnd,
-  mrnaLift,
+  mrnaLiftProgress,
   dnaBack,
 }) {
   const show = phase === 'transcribe' || phase === 'question' || phase === 'result' || phase === 'rewind'
@@ -618,12 +624,14 @@ function buildMrna({
   const offLeft = -(2.5 * gap)
   const localScroll = isTrans ? txScroll : (txScrollEnd || span)
   const mScroll = j0 + localScroll
-  const lifted = phase !== 'transcribe' && mrnaLift
   const sx0 = cx + (j0 - mScroll) * gap
-  const shiftX = lifted ? offLeft - sx0 : 0
+  const shiftX = offLeft - sx0
+  const liftY = headerY - tyM
+  const liftTimeline = isTrans ? 0 : mrnaLiftProgress
   const wpFull = mobile ? 2.6 : 3.2
   const wpRungs = wpFull * Math.min(1, (txScroll || 0) / (wpFull + 0.8))
   const kids = []
+  const backbonePoints = []
   const b2c = { A: BASE_COLORS.A, U: BASE_COLORS.T, C: BASE_COLORS.C, G: BASE_COLORS.G }
   let minX = Infinity
   let maxX = -Infinity
@@ -631,14 +639,18 @@ function buildMrna({
   for (let j = j0; j <= j0 + span; j += 1) {
     const d = mScroll - j + wpRungs
     if (isTrans && d < 0) continue
-    const sx = cx + (j - mScroll) * gap
-    const onX = sx + shiftX
+    const baseX = cx + (j - mScroll) * gap
+    const ropeLift = isTrans
+      ? { progress: 0, xProgress: 0, waveY: 0 }
+      : getMrnaRopeLift(j, j0, span, liftTimeline, mobile)
+    const sx = baseX + shiftX * ropeLift.xProgress
     const t = isTrans ? clamp(d / 0.55, 0, 1) : 1
     const yOff = isTrans ? (1 - t) * (mobile ? 72 : 88) : 0
     const op = isTrans ? Math.min(1, 0.1 + t * 1.6) : 1
     const docked = isTrans ? t >= 1 : true
+    const sy = tyM + liftY * ropeLift.progress + ropeLift.waveY + yOff
 
-    if (onX >= -90 && onX <= viewport.w + 170) {
+    if (sx >= -90 && sx <= viewport.w + 170) {
       const dnab = SEQ[((j % SEQ.length) + SEQ.length) % SEQ.length]
       const blet = MRNA_COMP[dnab]
       const col = b2c[blet]
@@ -650,7 +662,7 @@ function buildMrna({
           style={{
             position: 'absolute',
             left: sx,
-            top: tyM + yOff,
+            top: sy,
             marginLeft: -mbw / 2,
             width: mbw,
             height: barH,
@@ -667,7 +679,7 @@ function buildMrna({
           style={{
             position: 'absolute',
             left: sx,
-            top: tyM + yOff,
+            top: sy,
             marginLeft: -5,
             marginTop: -5,
             width: 10,
@@ -684,10 +696,11 @@ function buildMrna({
     if (docked) {
       minX = Math.min(minX, sx)
       maxX = Math.max(maxX, sx)
+      backbonePoints.push({ x: sx, y: sy, opacity: op })
     }
   }
 
-  if (maxX > minX) {
+  if (isTrans && maxX > minX) {
     const rh2 = mobile ? 6 : 7
     kids.unshift(
       <div
@@ -705,6 +718,38 @@ function buildMrna({
         }}
       />
     )
+  } else if (!isTrans) {
+    const backboneKids = []
+    const rh2 = mobile ? 6 : 7
+    for (let index = 0; index + 1 < backbonePoints.length; index += 1) {
+      const from = backbonePoints[index]
+      const to = backbonePoints[index + 1]
+      if ((from.x < -180 && to.x < -180) || (from.x > viewport.w + 220 && to.x > viewport.w + 220)) continue
+      const dx = to.x - from.x
+      const dy = to.y - from.y
+      const length = Math.sqrt(dx * dx + dy * dy)
+      const angle = Math.atan2(dy, dx) * 180 / Math.PI
+      backboneKids.push(
+        <div
+          key={`bb${index}`}
+          style={{
+            position: 'absolute',
+            left: from.x,
+            top: from.y,
+            width: length,
+            height: rh2,
+            marginTop: -rh2 / 2,
+            borderRadius: rh2,
+            transformOrigin: '0 50%',
+            transform: `rotate(${angle}deg)`,
+            opacity: Math.min(from.opacity, to.opacity),
+            background: 'linear-gradient(180deg, #ffffff, #d9c6ff 45%, #d9c6ff66)',
+            boxShadow: '0 0 9px #bfa0ffaa, inset 0 0 4px #fff',
+          }}
+        />
+      )
+    }
+    kids.unshift(...backboneKids)
   }
 
   if (!isTrans) {
@@ -712,6 +757,9 @@ function buildMrna({
     const startCodonBase = 4
     const jR = j0 + startCodonBase + prog * 3
     const rx = cx + (jR - mScroll) * gap
+    const ribosomeLift = getMrnaRopeLift(jR, j0, span, liftTimeline, mobile)
+    const ribosomeShiftX = shiftX * ribosomeLift.xProgress
+    const ribosomeShiftY = liftY * ribosomeLift.progress + ribosomeLift.waveY
     const aaPal = ['#ffb24a', '#ff8d5a', '#ffd24a', '#ff7a9c', '#c79bff', '#7fd4ff', '#6fe0a0']
     const pep = []
 
@@ -847,8 +895,8 @@ function buildMrna({
         key="trans"
         style={{
           position: 'absolute',
-          left: 0,
-          top: 0,
+          left: ribosomeShiftX,
+          top: ribosomeShiftY,
           transformOrigin: `0px ${tyM}px`,
           transform: 'scaleY(-1)',
         }}
@@ -858,7 +906,6 @@ function buildMrna({
     )
   }
 
-  const liftY = lifted ? headerY - tyM : 0
   const mrnaOpacity = phase === 'rewind' && dnaBack ? 0 : 1
   return (
     <div
@@ -868,9 +915,8 @@ function buildMrna({
         zIndex: 2,
         pointerEvents: 'none',
         opacity: mrnaOpacity,
-        transformOrigin: `38% ${tyM}px`,
-        transform: `translate(${shiftX}px,${liftY}px)`,
-        transition: phase === 'transcribe' ? 'none' : 'transform 1.05s cubic-bezier(.34,.04,.2,1), opacity .8s ease',
+        transform: 'translateZ(0)',
+        transition: 'opacity .8s ease',
       }}
     >
       {kids}
@@ -1008,6 +1054,9 @@ export default function DnaReviewGame() {
   const quizStartedAtRef = useRef(null)
   const pendingDragDelta = useRef(0)
   const lastTxPaint = useRef(0)
+  const lastMrnaLiftPaint = useRef(0)
+  const mrnaLiftFrame = useRef(null)
+  const mrnaLiftProgressRef = useRef(0)
   const drag = useRef({ startX: 0, startY: 0, moved: false })
   const dragDeltaRef = useRef(0)
   const selectedIndexRef = useRef(0)
@@ -1022,7 +1071,7 @@ export default function DnaReviewGame() {
   const [txSpan, setTxSpan] = useState(0)
   const [txScrollEnd, setTxScrollEnd] = useState(0)
   const [txDuration, setTxDuration] = useState(0)
-  const [mrnaLift, setMrnaLift] = useState(false)
+  const [mrnaLiftProgress, setMrnaLiftProgress] = useState(0)
   const [keepMrnaDocked, setKeepMrnaDocked] = useState(false)
   const [dnaBack, setDnaBack] = useState(false)
   const [quizQuestions, setQuizQuestions] = useState([])
@@ -1135,6 +1184,39 @@ export default function DnaReviewGame() {
     })
     rafs.current.push(raf)
     return raf
+  }
+
+  function applyMrnaLiftProgress(value) {
+    const next = clamp(value, 0, 1)
+    mrnaLiftProgressRef.current = next
+    setMrnaLiftProgress(next)
+  }
+
+  function animateMrnaLift(to, duration = MRNA_LIFT_DURATION) {
+    if (mrnaLiftFrame.current != null) {
+      cancelAnimationFrame(mrnaLiftFrame.current)
+      rafs.current = rafs.current.filter((item) => item !== mrnaLiftFrame.current)
+      mrnaLiftFrame.current = null
+    }
+
+    const from = mrnaLiftProgressRef.current
+    if (canvasRenderer || reducedMotion || duration <= 0 || Math.abs(to - from) < 0.001) {
+      applyMrnaLiftProgress(to)
+      return
+    }
+
+    const startedAt = performance.now()
+    lastMrnaLiftPaint.current = 0
+    const step = (now) => {
+      mrnaLiftFrame.current = null
+      const progress = clamp((now - startedAt) / duration, 0, 1)
+      if (now - lastMrnaLiftPaint.current >= (mobile ? 32 : 24) || progress >= 1) {
+        applyMrnaLiftProgress(lerp(from, to, progress))
+        lastMrnaLiftPaint.current = now
+      }
+      if (progress < 1) mrnaLiftFrame.current = queueRaf(step)
+    }
+    mrnaLiftFrame.current = queueRaf(step)
   }
 
   function applyDragDelta(value) {
@@ -1268,7 +1350,7 @@ export default function DnaReviewGame() {
     setTxDuration(duration)
     setTxScroll(0)
     setTxFade(false)
-    setMrnaLift(false)
+    applyMrnaLiftProgress(0)
     setKeepMrnaDocked(false)
     setPhase('transcribe')
 
@@ -1276,7 +1358,7 @@ export default function DnaReviewGame() {
       setExtracting(false)
       setTxScroll(tEnd)
       setPhase('question')
-      setMrnaLift(true)
+      applyMrnaLiftProgress(1)
       return
     }
 
@@ -1300,8 +1382,8 @@ export default function DnaReviewGame() {
     setTimer(() => {
       setPhase('question')
       setTxFade(false)
-      setMrnaLift(false)
-      setTimer(() => setMrnaLift(true), 45)
+      applyMrnaLiftProgress(0)
+      setTimer(() => animateMrnaLift(1), 45)
     }, duration + 40)
   }
 
@@ -1427,7 +1509,7 @@ export default function DnaReviewGame() {
     questionExitRef.current = null
     quizStartedAtRef.current = null
     setPhase('rewind')
-    setMrnaLift(false)
+    animateMrnaLift(0, REWIND_MS)
     setKeepMrnaDocked(false)
     setDnaBack(false)
     setAnswer(null)
@@ -1474,7 +1556,7 @@ export default function DnaReviewGame() {
       const prepared = prepareLevel(selectedIndex)
       if (!prepared.length) return
       setKeepMrnaDocked(true)
-      setMrnaLift(true)
+      applyMrnaLiftProgress(1)
       setPhase('question')
     }, reducedMotion ? 0 : STAGE_EXIT_MS)
   }
@@ -1545,10 +1627,10 @@ export default function DnaReviewGame() {
       txSpan,
       txScroll,
       txScrollEnd,
-      mrnaLift,
+      mrnaLiftProgress,
       dnaBack,
     })),
-    [answered, bandY, canvasRenderer, cx, dnaBack, mobile, mrnaLift, phase, qIndex, selectedIndex, txScroll, txScrollEnd, txSpan, viewport]
+    [answered, bandY, canvasRenderer, cx, dnaBack, mobile, mrnaLiftProgress, phase, qIndex, selectedIndex, txScroll, txScrollEnd, txSpan, viewport]
   )
 
   const appBg = 'radial-gradient(125% 95% at 50% 6%, #0c1428 0%, #060a14 46%, #03050b 100%)'
@@ -1577,7 +1659,7 @@ export default function DnaReviewGame() {
     ? { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, padding: '0 24px', pointerEvents: 'auto', opacity: extracting ? 0 : 1, transition: 'opacity .4s ease' }
     : { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 20, width: 'min(460px, 42vw)', height: 290, padding: '34px 38px', borderRadius: 26, background: 'linear-gradient(160deg, rgba(14,22,38,.62), rgba(8,12,22,.42))', border: '1px solid rgba(120,150,200,.18)', boxShadow: '0 30px 70px -30px rgba(0,0,0,.7), inset 0 0 30px rgba(80,120,200,.06)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', pointerEvents: 'auto', opacity: extracting ? 0 : 1, transition: 'opacity .4s ease' }
   const chipStyle = { width: mobile ? 13 : 15, height: mobile ? 50 : 58, borderRadius: 7, background: 'linear-gradient(180deg, #8fb4e6, #8fb4e677)', border: '1px solid #8fb4e6', boxShadow: '0 0 24px #8fb4e6aa, inset 0 0 8px #8fb4e666', flex: 'none' }
-  const qOuterStyle = { position: 'absolute', inset: 0, zIndex: 30, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', overflowY: 'auto', WebkitOverflowScrolling: 'touch', padding: mobile ? '118px 16px 40px' : '230px 24px 48px', transform: 'translateZ(0)' }
+  const qOuterStyle = { position: 'absolute', inset: 0, zIndex: 30, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', overflowY: 'auto', WebkitOverflowScrolling: 'touch', padding: mobile ? '148px 16px 40px' : '230px 24px 48px', transform: 'translateZ(0)' }
   const qInnerStyle = { width: '100%', maxWidth: mobile ? 560 : 720 }
   const resultOuterStyle = { position: 'absolute', inset: 0, zIndex: 30, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: showWrongReview ? 'flex-start' : 'center', overflowY: 'auto', WebkitOverflowScrolling: 'touch', padding: showWrongReview ? (mobile ? '180px 16px 40px' : '220px 24px 56px') : (mobile ? '128px 20px 40px' : '210px 24px 48px'), transform: 'translateZ(0)' }
   const feedbackCorrect = answer === currentQuestion?.answer
@@ -1737,7 +1819,7 @@ export default function DnaReviewGame() {
       ) : null}
 
       {phase === 'question' && currentQuestion ? (
-        <section className={`dna-stage ${questionStageLeaving ? 'dna-stage-exit' : 'dna-stage-enter'}`} style={qOuterStyle}>
+        <section className={`dna-stage ${questionStageLeaving ? 'dna-stage-exit' : 'dna-stage-enter'} ${qIndex === 0 && !keepMrnaDocked ? 'dna-question-stage-arrival' : ''}`} style={qOuterStyle}>
           <div style={qInnerStyle}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18, gap: 18 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>

@@ -81,6 +81,10 @@ button {
   pointer-events: none !important;
 }
 
+.dna-question-stage-arrival {
+  animation-delay: .56s;
+}
+
 .dna-entry-stage-out {
   animation: dna-entry-stage-out .86s cubic-bezier(.4, 0, .25, 1) both;
   pointer-events: none !important;
@@ -188,8 +192,8 @@ button {
 }
 
 @keyframes dna-spinx {
-  from { transform: rotateX(0deg); }
-  to { transform: rotateX(360deg); }
+  from { transform: rotateX(8deg); }
+  to { transform: rotateX(368deg); }
 }
 
 @keyframes fadeUp {
@@ -270,5 +274,9 @@ button {
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: .01ms !important;
+  }
+
+  .dna-question-stage-arrival {
+    animation-delay: 0ms !important;
   }
 }

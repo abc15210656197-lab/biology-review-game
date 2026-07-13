@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { getMrnaRopeLift, MRNA_LIFT_DURATION } from '../utils/mrnaMotion.js'
 
 const SEQ = ['A', 'C', 'T', 'G', 'A', 'T', 'C', 'G', 'T', 'A']
 const DNA_COMP = { A: 'T', T: 'A', C: 'G', G: 'C' }
@@ -12,8 +13,7 @@ const BASE_COLORS = {
 }
 const RUNG_PER_LEVEL = 6
 const PITCH = 60
-const ENTRY_SPIN_AMPLITUDE = 3.6
-const ENTRY_SPIN_PERIOD = 6000
+const ENTRY_SPIN_PERIOD = 4200
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value))
@@ -669,9 +669,9 @@ function drawMrna({
   const scroll = firstRung + localScroll
   const firstX = cx + (firstRung - scroll) * gap
   const shiftX = offLeft - firstX
-  const translateX = shiftX * liftProgress
-  const translateY = (headerY - baseY) * liftProgress
+  const liftY = headerY - baseY
   const visible = []
+  const backbonePoints = []
   let minDockedX = Infinity
   let maxDockedX = -Infinity
   const fullPairWindow = mobile ? 2.6 : 3.2
@@ -680,24 +680,30 @@ function drawMrna({
   for (let rung = firstRung; rung <= firstRung + span; rung += 1) {
     const distance = scroll - rung + pairWindow
     if (transcribing && distance < 0) continue
-    const x = cx + (rung - scroll) * gap + translateX
+    const baseX = cx + (rung - scroll) * gap
+    const ropeLift = transcribing
+      ? { progress: 0, xProgress: 0, waveY: 0 }
+      : getMrnaRopeLift(rung, firstRung, span, liftProgress, mobile)
+    const x = baseX + shiftX * ropeLift.xProgress
     const reveal = transcribing ? clamp(distance / 0.55, 0, 1) : 1
     const yOffset = transcribing ? (1 - reveal) * (mobile ? 72 : 88) : 0
     const opacity = (transcribing ? Math.min(1, 0.1 + reveal * 1.6) : 1) * alpha
+    const y = baseY + liftY * ropeLift.progress + ropeLift.waveY + yOffset
     if (!transcribing || reveal >= 1) {
       minDockedX = Math.min(minDockedX, x)
       maxDockedX = Math.max(maxDockedX, x)
+      backbonePoints.push({ x, y, opacity })
     }
     if (x < -90 || x > viewport.w + 170) continue
     const dnaBase = SEQ[positiveModulo(rung, SEQ.length)]
     const base = MRNA_COMP[dnaBase]
-    visible.push({ x, y: baseY + translateY + yOffset, opacity, color: BASE_COLORS[base], letter: base })
+    visible.push({ x, y, opacity, color: BASE_COLORS[base], letter: base })
   }
 
-  if (maxDockedX > minDockedX) {
+  if (transcribing && maxDockedX > minDockedX) {
     drawGlowingLine(context, {
-      from: { x: minDockedX, y: baseY + translateY },
-      to: { x: maxDockedX, y: baseY + translateY },
+      from: { x: minDockedX, y: baseY },
+      to: { x: maxDockedX, y: baseY },
       width: mobile ? 6 : 7,
       color: '#d9c6ff',
       glowColor: '#bfa0ff',
@@ -705,6 +711,22 @@ function drawMrna({
       alpha,
       highlight: true,
     }, 1)
+  } else if (!transcribing) {
+    for (let index = 0; index + 1 < backbonePoints.length; index += 1) {
+      const from = backbonePoints[index]
+      const to = backbonePoints[index + 1]
+      if ((from.x < -180 && to.x < -180) || (from.x > viewport.w + 220 && to.x > viewport.w + 220)) continue
+      drawGlowingLine(context, {
+        from,
+        to,
+        width: mobile ? 6 : 7,
+        color: '#d9c6ff',
+        glowColor: '#bfa0ff',
+        glow: 9,
+        alpha: alpha * Math.min(from.opacity, to.opacity),
+        highlight: true,
+      }, 1)
+    }
   }
 
   for (const base of visible) {
@@ -734,8 +756,9 @@ function drawMrna({
   const targetProgress = qIndex + (answered ? 1 : 0)
   const progress = translationProgress ?? targetProgress
   const ribosomeRung = firstRung + 4 + progress * 3
-  const ribosomeX = cx + (ribosomeRung - scroll) * gap + translateX
-  const ribosomeY = baseY + translateY
+  const ribosomeLift = getMrnaRopeLift(ribosomeRung, firstRung, span, liftProgress, mobile)
+  const ribosomeX = cx + (ribosomeRung - scroll) * gap + shiftX * ribosomeLift.xProgress
+  const ribosomeY = baseY + liftY * ribosomeLift.progress + ribosomeLift.waveY
   const width = mobile ? 80 : 104
   const height = mobile ? 70 : 90
 
@@ -849,6 +872,7 @@ function drawScene(context, props, elapsed, now, translationProgress, entryRotat
 
   if (phase === 'entryToSelect') {
     const progress = smootherStep(elapsed / entryDuration)
+    const settledRotation = Math.round(entryRotation / 360) * 360
     drawHelix(context, {
       ...helixOptions,
       scrollI: entryScroll,
@@ -856,7 +880,7 @@ function drawScene(context, props, elapsed, now, translationProgress, entryRotat
       transitionProgress: progress,
       entryScrollI: entryScroll,
       selectScrollI: transitionSelectScroll,
-      axialRotation: lerp(entryRotation, 0, progress),
+      axialRotation: lerp(entryRotation, settledRotation, progress),
     }, 1)
     return
   }
@@ -923,9 +947,9 @@ function drawScene(context, props, elapsed, now, translationProgress, entryRotat
   }
 
   if (phase === 'question' || phase === 'result') {
-    const liftProgress = phase === 'result' || keepMrnaDocked
+    const liftProgress = phase === 'result' || keepMrnaDocked || props.reducedMotion
       ? 1
-      : smootherStep((elapsed - 45) / 1050)
+      : clamp((elapsed - 45) / MRNA_LIFT_DURATION, 0, 1)
     drawMrna({
       context,
       viewport,
@@ -954,7 +978,7 @@ function shouldAnimate(props, elapsed) {
   if (props.phase === 'transcribe') return elapsed < props.txDuration + 80
   if (props.phase === 'rewind') return elapsed < props.rewindDuration + 40
   if (props.phase === 'question') {
-    return elapsed < 1160 || props.qIndex + (props.answered ? 1 : 0) > 0
+    return elapsed < MRNA_LIFT_DURATION + 100 || props.qIndex + (props.answered ? 1 : 0) > 0
   }
   if (props.phase === 'result') return props.qIndex + (props.answered ? 1 : 0) > 0
   return false
@@ -1035,7 +1059,7 @@ export default function DnaCanvasStage(props) {
       if (sceneStartedAtRef.current == null) sceneStartedAtRef.current = now
       if (props.phase === 'entry' && !props.reducedMotion) {
         const spinElapsed = now - sceneStartedAtRef.current
-        entryRotationRef.current = Math.sin(spinElapsed / ENTRY_SPIN_PERIOD * Math.PI * 2) * ENTRY_SPIN_AMPLITUDE
+        entryRotationRef.current = spinElapsed / ENTRY_SPIN_PERIOD * 360
       }
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
       context.clearRect(0, 0, props.viewport.w, props.viewport.h)
