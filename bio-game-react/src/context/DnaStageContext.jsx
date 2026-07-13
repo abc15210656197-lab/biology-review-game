@@ -2,26 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 const DnaStageContext = createContext(null)
 
-function getReducedMotion() {
-  if (typeof window === 'undefined' || !window.matchMedia) return false
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
 export function DnaStageProvider({ children }) {
   const [mode, setMode] = useState('home')
   const [focusLevel, setFocusLevel] = useState(null)
   const [extraction, setExtraction] = useState(null)
   const [unwind, setUnwind] = useState(0)
-  const [reducedMotion, setReducedMotion] = useState(getReducedMotion)
   const timerRef = useRef(null)
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return undefined
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const onChange = () => setReducedMotion(media.matches)
-    media.addEventListener?.('change', onChange)
-    return () => media.removeEventListener?.('change', onChange)
-  }, [])
 
   useEffect(() => () => clearTimeout(timerRef.current), [])
 
@@ -38,12 +24,6 @@ export function DnaStageProvider({ children }) {
     clearTimeout(timerRef.current)
     setFocusLevel(level)
 
-    if (reducedMotion) {
-      setMode('quiz')
-      setExtraction(null)
-      return Promise.resolve()
-    }
-
     setMode('extracting')
     setUnwind(1)
     setExtraction({ level, startedAt: Date.now() })
@@ -54,18 +34,17 @@ export function DnaStageProvider({ children }) {
         resolve()
       }, 1350)
     })
-  }, [reducedMotion])
+  }, [])
 
   const value = useMemo(() => ({
     mode,
     focusLevel,
     extraction,
     unwind,
-    reducedMotion,
     setStageMode,
     playExtraction,
     setUnwind,
-  }), [mode, focusLevel, extraction, unwind, reducedMotion, setStageMode, playExtraction])
+  }), [mode, focusLevel, extraction, unwind, setStageMode, playExtraction])
 
   return (
     <DnaStageContext.Provider value={value}>

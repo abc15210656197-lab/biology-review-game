@@ -265,18 +265,3 @@ button {
     max-width: 100%;
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
-    transition-duration: .01ms !important;
-  }
-
-  .dna-question-stage-arrival {
-    animation-delay: 0ms !important;
-  }
-}

@@ -947,7 +947,7 @@ function drawScene(context, props, elapsed, now, translationProgress, entryRotat
   }
 
   if (phase === 'question' || phase === 'result') {
-    const liftProgress = phase === 'result' || keepMrnaDocked || props.reducedMotion
+    const liftProgress = phase === 'result' || keepMrnaDocked
       ? 1
       : clamp((elapsed - 45) / MRNA_LIFT_DURATION, 0, 1)
     drawMrna({
@@ -972,7 +972,7 @@ function drawScene(context, props, elapsed, now, translationProgress, entryRotat
 }
 
 function shouldAnimate(props, elapsed) {
-  if (props.phase === 'entry') return !props.reducedMotion
+  if (props.phase === 'entry') return true
   if (props.phase === 'entryToSelect') return elapsed < props.entryDuration + 40
   if (props.phase === 'extract') return elapsed < props.extractDuration + 40
   if (props.phase === 'transcribe') return elapsed < props.txDuration + 80
@@ -982,16 +982,6 @@ function shouldAnimate(props, elapsed) {
   }
   if (props.phase === 'result') return props.qIndex + (props.answered ? 1 : 0) > 0
   return false
-}
-
-export function supportsDnaCanvas() {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return false
-  if (new URLSearchParams(window.location.search).get('renderer') === 'dom') return false
-  try {
-    return Boolean(document.createElement('canvas').getContext('2d'))
-  } catch {
-    return false
-  }
 }
 
 export default function DnaCanvasStage(props) {
@@ -1038,16 +1028,8 @@ export default function DnaCanvasStage(props) {
 
     let animationFrame = null
     let cancelled = false
-    let lastPaintAt = 0
-    const targetFps = props.phase === 'entry' ? (props.mobile ? 24 : 30) : (props.mobile ? 36 : 50)
-    const frameInterval = 1000 / targetFps
     const paint = (now) => {
       if (cancelled) return
-      if (lastPaintAt && now - lastPaintAt < frameInterval) {
-        animationFrame = requestAnimationFrame(paint)
-        return
-      }
-      lastPaintAt = now
       const elapsed = Math.max(0, now - phaseStartedAtRef.current)
       const translation = translationRef.current
       const translationElapsed = Math.max(0, now - translation.startedAt)
@@ -1057,7 +1039,7 @@ export default function DnaCanvasStage(props) {
         smootherStep(translationElapsed / 600)
       )
       if (sceneStartedAtRef.current == null) sceneStartedAtRef.current = now
-      if (props.phase === 'entry' && !props.reducedMotion) {
+      if (props.phase === 'entry') {
         const spinElapsed = now - sceneStartedAtRef.current
         entryRotationRef.current = -(spinElapsed / ENTRY_SPIN_PERIOD * 360)
       }
@@ -1088,7 +1070,6 @@ export default function DnaCanvasStage(props) {
     props.mobile,
     props.phase,
     props.qIndex,
-    props.reducedMotion,
     props.rewindDuration,
     props.selectedIndex,
     props.txDuration,

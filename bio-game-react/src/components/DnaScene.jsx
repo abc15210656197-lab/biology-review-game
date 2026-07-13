@@ -242,7 +242,7 @@ export default function DnaScene() {
   const previousModeRef = useRef('home')
   const lastPointerYRef = useRef(null)
   const levelCards = useMemo(() => getLevelCards(), [])
-  const { mode, focusLevel, extraction, unwind, reducedMotion, setStageMode, playExtraction, setUnwind } = useDnaStage()
+  const { mode, focusLevel, extraction, unwind, setStageMode, playExtraction, setUnwind } = useDnaStage()
   const [fallback, setFallback] = useState(false)
 
   useEffect(() => {
@@ -254,7 +254,7 @@ export default function DnaScene() {
   }, [navigate, playExtraction, setStageMode, setUnwind])
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !mountRef.current || reducedMotion || !supportsWebGL()) {
+    if (typeof window === 'undefined' || !mountRef.current || !supportsWebGL()) {
       setFallback(true)
       return undefined
     }
@@ -523,7 +523,7 @@ export default function DnaScene() {
       sceneRef.current = null
       extractionRef.current = null
     }
-  }, [reducedMotion])
+  }, [])
 
   useEffect(() => {
     const state = sceneRef.current
