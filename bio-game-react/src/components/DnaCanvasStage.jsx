@@ -13,7 +13,7 @@ const BASE_COLORS = {
 const RUNG_PER_LEVEL = 6
 const PITCH = 60
 const ENTRY_SPIN_AMPLITUDE = 3.6
-const ENTRY_SPIN_PERIOD = 12000
+const ENTRY_SPIN_PERIOD = 6000
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value))
@@ -869,8 +869,12 @@ function drawScene(context, props, elapsed, now, translationProgress, entryRotat
   }
 
   if (phase === 'transcribe') {
-    const fade = smootherStep((elapsed - Math.max(0, txDuration - 480)) / 480)
-    drawHelix(context, { ...helixOptions, scrollI: baseSelectScroll + txScroll, mode: 'select' }, 1 - fade)
+    const fadeDuration = 480
+    const fadeStartedAt = Math.max(0, txDuration - fadeDuration)
+    const fade = smootherStep((elapsed - fadeStartedAt) / fadeDuration)
+    const fadeStartScroll = smootherStep(fadeStartedAt / Math.max(1, txDuration)) * txScrollEnd
+    const dnaScroll = elapsed > fadeStartedAt ? fadeStartScroll : txScroll
+    drawHelix(context, { ...helixOptions, scrollI: baseSelectScroll + dnaScroll, mode: 'select' }, 1 - fade)
     drawMrna({
       context,
       viewport,

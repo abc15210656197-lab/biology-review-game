@@ -80,6 +80,13 @@ function formatElapsed(ms) {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
 }
 
+function formatReviewOption(question, option) {
+  if (!option) return '未作答'
+  const optionIndex = question?.options?.indexOf(option) ?? -1
+  const prefix = optionIndex >= 0 ? `${String.fromCharCode(65 + optionIndex)}. ` : ''
+  return `${prefix}${option}`
+}
+
 function positiveModulo(value, size) {
   if (!size) return 0
   return ((value % size) + size) % size
@@ -1031,6 +1038,7 @@ export default function DnaReviewGame() {
   const [questionLeaving, setQuestionLeaving] = useState(false)
   const [questionStageLeaving, setQuestionStageLeaving] = useState(false)
   const [resultLeaving, setResultLeaving] = useState(false)
+  const [showWrongReview, setShowWrongReview] = useState(false)
 
   const mobile = viewport.w < 860
   const sp = mobile ? 30 : 35
@@ -1049,6 +1057,12 @@ export default function DnaReviewGame() {
     : selectedIndex
   const visualLevel = levels[visualIndex] || selectedLevel
   const currentQuestion = quizQuestions[qIndex]
+  const wrongReviewItems = useMemo(() => {
+    const questionById = new Map(quizQuestions.map((question) => [question.id, question]))
+    return wrongAnswers
+      .map((record) => ({ record, question: questionById.get(record.questionId) }))
+      .filter((item) => item.question)
+  }, [quizQuestions, wrongAnswers])
   const totalQuestions = quizQuestions.length || 5
   const progress = ((qIndex + (answered ? 1 : 0)) / totalQuestions) * 100
   const isTranscribe = phase === 'transcribe'
@@ -1235,6 +1249,7 @@ export default function DnaReviewGame() {
     setQuestionLeaving(false)
     setQuestionStageLeaving(false)
     setResultLeaving(false)
+    setShowWrongReview(false)
     return chosen
   }
 
@@ -1420,6 +1435,7 @@ export default function DnaReviewGame() {
     setQuestionLeaving(false)
     setQuestionStageLeaving(false)
     setResultLeaving(false)
+    setShowWrongReview(false)
     setTimer(() => setDnaBack(true), reducedMotion ? 0 : 60)
     setTimer(() => {
       setPhase('select')
@@ -1452,6 +1468,7 @@ export default function DnaReviewGame() {
 
   function retry() {
     if (phase !== 'result' || resultLeaving) return
+    setShowWrongReview(false)
     setResultLeaving(true)
     setTimer(() => {
       const prepared = prepareLevel(selectedIndex)
@@ -1562,7 +1579,7 @@ export default function DnaReviewGame() {
   const chipStyle = { width: mobile ? 13 : 15, height: mobile ? 50 : 58, borderRadius: 7, background: 'linear-gradient(180deg, #8fb4e6, #8fb4e677)', border: '1px solid #8fb4e6', boxShadow: '0 0 24px #8fb4e6aa, inset 0 0 8px #8fb4e666', flex: 'none' }
   const qOuterStyle = { position: 'absolute', inset: 0, zIndex: 30, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', overflowY: 'auto', WebkitOverflowScrolling: 'touch', padding: mobile ? '118px 16px 40px' : '230px 24px 48px', transform: 'translateZ(0)' }
   const qInnerStyle = { width: '100%', maxWidth: mobile ? 560 : 720 }
-  const resultOuterStyle = { position: 'absolute', inset: 0, zIndex: 30, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', overflowY: 'auto', padding: mobile ? '128px 20px 40px' : '210px 24px 48px', transform: 'translateZ(0)' }
+  const resultOuterStyle = { position: 'absolute', inset: 0, zIndex: 30, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: showWrongReview ? 'flex-start' : 'center', overflowY: 'auto', WebkitOverflowScrolling: 'touch', padding: showWrongReview ? (mobile ? '180px 16px 40px' : '220px 24px 56px') : (mobile ? '128px 20px 40px' : '210px 24px 48px'), transform: 'translateZ(0)' }
   const feedbackCorrect = answer === currentQuestion?.answer
   const accuracy = quizQuestions.length ? score / quizQuestions.length : 0
   const selectUiClass = phase === 'entryToSelect'
@@ -1643,7 +1660,6 @@ export default function DnaReviewGame() {
 
           {phase === 'select' ? <div onPointerDown={startDrag} style={{ position: 'absolute', inset: 0, touchAction: 'none', cursor: dragging ? 'grabbing' : 'grab', zIndex: 20 }} /> : null}
           <div
-            className={selectUiClass}
             style={{
               position: 'absolute',
               left: cx,
@@ -1656,17 +1672,19 @@ export default function DnaReviewGame() {
               transition: 'opacity .4s ease',
             }}
           >
-            <ChapterCrossfade index={visualIndex}>
-              {(displayIndex) => {
-                const displayLevel = levels[displayIndex] || visualLevel
-                return (
-                  <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
-                    <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', fontSize: mobile ? 11 : 12, letterSpacing: '.28em', color: '#8fb4e6', opacity: 0.85, textTransform: 'uppercase' }}>CHAPTER {pad2(displayIndex)}</div>
-                    <div style={{ fontSize: mobile ? 18 : 22, fontWeight: 600, color: '#eaf4ff', letterSpacing: '.04em', textShadow: '0 0 18px #8fb4e6aa', whiteSpace: mobile ? 'normal' : 'nowrap', maxWidth: mobile ? '78vw' : '620px' }}>{displayLevel.name}</div>
-                  </div>
-                )
-              }}
-            </ChapterCrossfade>
+            <div className={phase === 'entryToSelect' ? 'dna-select-stage-bridge' : ''}>
+              <ChapterCrossfade index={visualIndex}>
+                {(displayIndex) => {
+                  const displayLevel = levels[displayIndex] || visualLevel
+                  return (
+                    <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
+                      <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', fontSize: mobile ? 11 : 12, letterSpacing: '.28em', color: '#8fb4e6', opacity: 0.85, textTransform: 'uppercase' }}>CHAPTER {pad2(displayIndex)}</div>
+                      <div style={{ fontSize: mobile ? 18 : 22, fontWeight: 600, color: '#eaf4ff', letterSpacing: '.04em', textShadow: '0 0 18px #8fb4e6aa', whiteSpace: mobile ? 'normal' : 'nowrap', maxWidth: mobile ? '78vw' : '620px' }}>{displayLevel.name}</div>
+                    </div>
+                  )
+                }}
+              </ChapterCrossfade>
+            </div>
           </div>
           <div className={selectUiClass} style={selCardWrapStyle}>
             <div className={extracting ? '' : mobile ? 'cardpop-u' : 'cardpop-l'} style={selCardStyle}>
@@ -1699,10 +1717,20 @@ export default function DnaReviewGame() {
 
       {isTranscribe ? (
         <section className={`dna-stage ${txFade ? 'dna-stage-exit' : 'dna-stage-enter'}`} style={{ position: 'absolute', inset: 0, zIndex: 30, pointerEvents: 'none', transform: 'translateZ(0)' }}>
-          <div style={{ position: 'absolute', left: 0, right: 0, top: bandY - (mobile ? 120 : 140), textAlign: 'center' }}>
+          <div
+            style={{
+              position: 'absolute',
+              left: '50%',
+              top: mobile ? 'calc(env(safe-area-inset-top) + 22px)' : 'clamp(28px, 6vh, 64px)',
+              width: 'min(92vw, 760px)',
+              transform: 'translateX(-50%)',
+              textAlign: 'center',
+              zIndex: 35,
+            }}
+          >
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
               <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', fontSize: mobile ? 11 : 12, letterSpacing: '.34em', color: '#8fb4e6', textTransform: 'uppercase' }}>Transcribing</div>
-              <div style={{ fontSize: mobile ? 17 : 20, fontWeight: 600, color: '#eaf4ff', letterSpacing: '.06em', textShadow: '0 0 16px #8fb4e6aa' }}>正在转录 · {visualLevel.name}</div>
+              <div style={{ maxWidth: '100%', fontSize: mobile ? 16 : 20, lineHeight: 1.4, fontWeight: 600, color: '#f2f7ff', letterSpacing: mobile ? '.035em' : '.06em', overflowWrap: 'anywhere', textShadow: '0 2px 12px #02040a, 0 0 16px #8fb4e6aa' }}>正在转录 · {visualLevel.name}</div>
             </div>
           </div>
         </section>
@@ -1749,22 +1777,48 @@ export default function DnaReviewGame() {
 
       {phase === 'result' ? (
         <section className={`dna-stage ${resultLeaving ? 'dna-stage-exit' : 'dna-stage-enter'}`} style={resultOuterStyle}>
-          <div style={{ textAlign: 'center', width: 'min(720px, 100%)' }}>
-            <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', letterSpacing: '.34em', fontSize: 12, color: '#5f9bdd', textTransform: 'uppercase', marginBottom: 14 }}>Chapter Complete</div>
-            <div style={{ fontSize: 'clamp(20px,2.6vw,26px)', fontWeight: 500, marginBottom: 30 }}>{selectedLevel.name}</div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, justifyContent: 'center', marginBottom: 8 }}>
-              <span style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', fontSize: 'clamp(64px,12vw,108px)', fontWeight: 700, lineHeight: 1, color: '#cfe0f7', textShadow: '0 0 40px #8fb4e666' }}>{score}</span>
-              <span style={{ fontSize: 'clamp(22px,3vw,30px)', color: '#6f86a8', fontFamily: '"Space Grotesk", "Segoe UI", sans-serif' }}>/ {quizQuestions.length}</span>
+          {showWrongReview ? (
+            <div style={{ width: 'min(820px, 100%)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 28, flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', letterSpacing: '.28em', fontSize: 11, color: '#5f9bdd', textTransform: 'uppercase', marginBottom: 8 }}>Mistake Review</div>
+                  <h2 style={{ margin: 0, color: '#eef5ff', fontSize: 'clamp(22px,4vw,32px)', fontWeight: 600 }}>本轮错题解析</h2>
+                </div>
+                <button type="button" className="dna-glass-btn" onClick={() => setShowWrongReview(false)} style={glassBtn('#6f86a8', { color: '#f2f7ff', padding: mobile ? '11px 20px' : '13px 26px', fontSize: mobile ? '14px' : '15px' })}>返回结果</button>
+              </div>
+              <div style={{ display: 'grid', gap: 18 }}>
+                {wrongReviewItems.map(({ question, record }, index) => (
+                  <article key={question.id} style={{ padding: mobile ? '20px 18px' : '26px 28px', borderRadius: 18, border: '1px solid rgba(143,180,230,.18)', background: 'rgba(8,14,26,.72)', boxShadow: '0 18px 52px rgba(0,0,0,.24)' }}>
+                    <div style={{ color: '#6f86a8', fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', fontSize: 11, letterSpacing: '.16em', marginBottom: 10 }}>错题 {String(index + 1).padStart(2, '0')}</div>
+                    <h3 style={{ margin: '0 0 18px', color: '#eef5ff', fontSize: mobile ? 16 : 18, lineHeight: 1.6, fontWeight: 600 }}>{question.question}</h3>
+                    <div style={{ display: 'grid', gap: 10, marginBottom: 18, fontSize: mobile ? 13 : 14, lineHeight: 1.65 }}>
+                      <div style={{ color: '#ffc0c8' }}><span style={{ color: '#8aa0c4' }}>你的选择：</span>{formatReviewOption(question, record.userAnswer)}</div>
+                      <div style={{ color: '#91e7c4' }}><span style={{ color: '#8aa0c4' }}>正确答案：</span>{formatReviewOption(question, record.correctAnswer)}</div>
+                    </div>
+                    <div style={{ color: '#aebfda', fontSize: mobile ? 13 : 14, lineHeight: 1.8, whiteSpace: 'pre-line' }}>{question.explanation}</div>
+                  </article>
+                ))}
+              </div>
             </div>
-            <div style={{ fontSize: 14, color: '#8aa0c4', letterSpacing: '.1em', marginBottom: 18 }}>{accuracy >= 0.8 ? '碱基配对精准，掌握扎实！' : accuracy >= 0.5 ? '基础稳固，再巩固薄弱点。' : '回到解旋链，多复习几遍吧。'}</div>
-            <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', fontSize: 13, color: '#8fb4e6', letterSpacing: '.1em', marginBottom: 18 }}>本关用时 {formatElapsed(elapsedMs)}</div>
-            <div style={{ color: '#8aa0c4', marginBottom: 42, lineHeight: 1.8 }}>{getTitle(accuracy)} · {studyAdvice(accuracy)} · 最高连击 {maxCombo}</div>
-            <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', justifyContent: 'center' }}>
-              <button type="button" className="dna-glass-btn" onClick={retry} style={glassBtn('#8fb4e6', { color: '#eaf4ff' })}>再做一次</button>
-              {selectedIndex < levels.length - 1 ? <button type="button" className="dna-glass-btn" onClick={nextLevel} style={glassBtn('#8fb4e6', { color: '#eaf4ff' })}>下一关 →</button> : null}
-              <button type="button" className="dna-glass-btn" onClick={backToSelect} style={glassBtn('rgba(150,170,210,.72)', { color: '#dbe7f7' })}>返回章节</button>
+          ) : (
+            <div style={{ textAlign: 'center', width: 'min(720px, 100%)' }}>
+              <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', letterSpacing: '.34em', fontSize: 12, color: '#5f9bdd', textTransform: 'uppercase', marginBottom: 14 }}>Chapter Complete</div>
+              <div style={{ fontSize: 'clamp(20px,2.6vw,26px)', fontWeight: 500, marginBottom: 30 }}>{selectedLevel.name}</div>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, justifyContent: 'center', marginBottom: 8 }}>
+                <span style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', fontSize: 'clamp(64px,12vw,108px)', fontWeight: 700, lineHeight: 1, color: '#cfe0f7', textShadow: '0 0 40px #8fb4e666' }}>{score}</span>
+                <span style={{ fontSize: 'clamp(22px,3vw,30px)', color: '#6f86a8', fontFamily: '"Space Grotesk", "Segoe UI", sans-serif' }}>/ {quizQuestions.length}</span>
+              </div>
+              <div style={{ fontSize: 14, color: '#8aa0c4', letterSpacing: '.1em', marginBottom: 18 }}>{accuracy >= 0.8 ? '碱基配对精准，掌握扎实！' : accuracy >= 0.5 ? '基础稳固，再巩固薄弱点。' : '回到解旋链，多复习几遍吧。'}</div>
+              <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', fontSize: 13, color: '#8fb4e6', letterSpacing: '.1em', marginBottom: 18 }}>本关用时 {formatElapsed(elapsedMs)}</div>
+              <div style={{ color: '#8aa0c4', marginBottom: 42, lineHeight: 1.8 }}>{getTitle(accuracy)} · {studyAdvice(accuracy)} · 最高连击 {maxCombo}</div>
+              <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', justifyContent: 'center' }}>
+                <button type="button" className="dna-glass-btn" onClick={retry} style={glassBtn('#8fb4e6', { color: '#eaf4ff' })}>再做一次</button>
+                {selectedIndex < levels.length - 1 ? <button type="button" className="dna-glass-btn" onClick={nextLevel} style={glassBtn('#8fb4e6', { color: '#eaf4ff' })}>下一关 →</button> : null}
+                <button type="button" className="dna-glass-btn" onClick={() => setShowWrongReview(true)} disabled={!wrongReviewItems.length} style={glassBtn('#5f9bdd', { color: '#f2f7ff' })}>{wrongReviewItems.length ? `查看错题（${wrongReviewItems.length}）` : '本轮无错题'}</button>
+                <button type="button" className="dna-glass-btn" onClick={backToSelect} style={glassBtn('#6f86a8', { color: '#f2f7ff' })}>返回章节</button>
+              </div>
             </div>
-          </div>
+          )}
         </section>
       ) : null}
     </main>
