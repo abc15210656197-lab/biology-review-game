@@ -17,6 +17,10 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value))
 }
 
+function lerp(from, to, progress) {
+  return from + (to - from) * progress
+}
+
 function smoothStep(value) {
   const t = clamp(value, 0, 1)
   return t * t * (3 - 2 * t)
@@ -71,42 +75,66 @@ function rotateZ(point, radians) {
   }
 }
 
-function projectPoint(point, scene) {
-  const { viewport, mobile, mode, entryK, cx, bandY } = scene
+export function getEntryTransform(viewport, mobile, entryK) {
+  const aspect = viewport.w / Math.max(1, viewport.h)
+  const tallDesktop = mobile ? 0 : smootherStep((1.15 - aspect) / 0.55)
+  const portraitMobile = mobile ? smootherStep((0.92 - aspect) / 0.48) : 0
+  const scaleBoost = 1 + 0.42 * tallDesktop + 0.14 * portraitMobile
 
-  if (mode !== 'entry') {
-    const scale = mobile ? 1 : 1.04
-    return {
-      x: cx + point.x * scale,
-      y: bandY + point.y * scale,
-      scale,
-    }
+  return {
+    scaleX: (mobile ? 0.88 : 1.02) * entryK * scaleBoost,
+    scaleY: (mobile ? 0.88 : 1.02) * entryK * scaleBoost,
+    scaleZ: entryK * scaleBoost,
+    translateX: viewport.w * (mobile ? -0.38 + 0.08 * portraitMobile : -0.25 + 0.18 * tallDesktop),
+    translateY: viewport.h * (mobile ? 0.3 + 0.04 * portraitMobile : 0.26 + 0.08 * tallDesktop),
+    rotateZ: 38 + 3.5 * Math.max(tallDesktop, portraitMobile),
+    rotateY: mobile ? -24 : -30,
+    perspective: 1500 * entryK,
+    originX: viewport.w * (0.2 + 0.05 * tallDesktop),
+    originY: viewport.h * (0.3 + 0.07 * tallDesktop),
   }
+}
 
+function projectEntryPoint(point, scene) {
+  const { entryTransform } = scene
   const rotateXRadians = 8 * Math.PI / 180
-  const rotateYRadians = (mobile ? -24 : -30) * Math.PI / 180
-  const rotateZRadians = 38 * Math.PI / 180
+  const rotateYRadians = entryTransform.rotateY * Math.PI / 180
+  const rotateZRadians = entryTransform.rotateZ * Math.PI / 180
   let transformed = rotateX(point, rotateXRadians)
   transformed = rotateY(transformed, rotateYRadians)
   transformed = rotateZ(transformed, rotateZRadians)
 
-  const scaleX = (mobile ? 0.88 : 1.02) * entryK
-  const scaleY = scaleX
-  const scaleZ = entryK
-  const translateX = viewport.w * (mobile ? -0.38 : -0.25)
-  const translateY = viewport.h * (mobile ? 0.3 : 0.26)
-  const worldX = viewport.w / 2 + translateX + transformed.x * scaleX
-  const worldY = translateY + transformed.y * scaleY
-  const worldZ = transformed.z * scaleZ
-  const perspective = 1500 * entryK
-  const originX = viewport.w * 0.2
-  const originY = viewport.h * 0.3
-  const perspectiveScale = perspective / Math.max(120, perspective - worldZ)
+  const worldX = scene.viewport.w / 2 + entryTransform.translateX + transformed.x * entryTransform.scaleX
+  const worldY = entryTransform.translateY + transformed.y * entryTransform.scaleY
+  const worldZ = transformed.z * entryTransform.scaleZ
+  const perspectiveScale = entryTransform.perspective / Math.max(120, entryTransform.perspective - worldZ)
 
   return {
-    x: originX + (worldX - originX) * perspectiveScale,
-    y: originY + (worldY - originY) * perspectiveScale,
-    scale: ((scaleX + scaleY) / 2) * perspectiveScale,
+    x: entryTransform.originX + (worldX - entryTransform.originX) * perspectiveScale,
+    y: entryTransform.originY + (worldY - entryTransform.originY) * perspectiveScale,
+    scale: ((entryTransform.scaleX + entryTransform.scaleY) / 2) * perspectiveScale,
+  }
+}
+
+function projectSelectPoint(point, scene) {
+  const scale = scene.mobile ? 1 : 1.04
+  return {
+    x: scene.cx + point.x * scale,
+    y: scene.bandY + point.y * scale,
+    scale,
+  }
+}
+
+function projectPoint(point, scene) {
+  if (scene.mode === 'entry') return projectEntryPoint(point, scene)
+  if (scene.mode !== 'transition') return projectSelectPoint(point, scene)
+
+  const entryPoint = projectEntryPoint(point, scene)
+  const selectPoint = projectSelectPoint(point, scene)
+  return {
+    x: lerp(entryPoint.x, selectPoint.x, scene.transitionProgress),
+    y: lerp(entryPoint.y, selectPoint.y, scene.transitionProgress),
+    scale: lerp(entryPoint.scale, selectPoint.scale, scene.transitionProgress),
   }
 }
 
@@ -120,6 +148,75 @@ function lineGradient(context, from, to, color, reverse = false) {
     gradient.addColorStop(1, hexToRgba(color, 0.46))
   }
   return gradient
+}
+
+function baseShapePoints(letter, width, length) {
+  const purine = letter === 'A' || letter === 'G'
+  const round = letter === 'C' || letter === 'G'
+  const depth = Math.min(0.46, width / 2 / Math.max(1, length))
+
+  if (!round) {
+    return purine
+      ? [[-0.5, 0], [0.5, 0], [0.5, 1 - depth], [0, 1], [-0.5, 1 - depth]]
+      : [[-0.5, 0], [0.5, 0], [0.5, 1], [0, 1 - depth], [-0.5, 1]]
+  }
+
+  const points = [[-0.5, 0], [0.5, 0]]
+  for (let index = 0; index <= 10; index += 1) {
+    const angle = Math.PI * index / 10
+    const x = 0.5 * Math.cos(angle)
+    const sine = Math.sin(angle)
+    const y = purine ? 1 - depth + depth * sine : 1 - depth * sine
+    points.push([x, y])
+  }
+  return points
+}
+
+function drawBasePrimitive(context, primitive, sceneAlpha) {
+  const alpha = primitive.alpha * sceneAlpha
+  if (alpha <= 0.004) return
+  const dx = primitive.to.x - primitive.from.x
+  const dy = primitive.to.y - primitive.from.y
+  const length = Math.sqrt(dx * dx + dy * dy)
+  if (length < 0.5) return
+  const ux = dx / length
+  const uy = dy / length
+  const nx = -uy
+  const ny = ux
+  const points = baseShapePoints(primitive.letter, primitive.width, length)
+  const mapPoint = ([normal, forward]) => ({
+    x: primitive.from.x + ux * forward * length + nx * normal * primitive.width,
+    y: primitive.from.y + uy * forward * length + ny * normal * primitive.width,
+  })
+  const mapped = points.map(mapPoint)
+  const gradient = context.createLinearGradient(
+    primitive.from.x,
+    primitive.from.y,
+    primitive.to.x,
+    primitive.to.y
+  )
+  gradient.addColorStop(0, primitive.color)
+  gradient.addColorStop(0.64, hexToRgba(primitive.color, 0.9))
+  gradient.addColorStop(1, hexToRgba(primitive.color, 0.45))
+
+  context.save()
+  context.globalAlpha = alpha
+  context.beginPath()
+  context.moveTo(mapped[0].x, mapped[0].y)
+  for (let index = 1; index < mapped.length; index += 1) {
+    context.lineTo(mapped[index].x, mapped[index].y)
+  }
+  context.closePath()
+  context.fillStyle = gradient
+  context.shadowColor = primitive.glowColor || primitive.color
+  context.shadowBlur = primitive.glow
+  context.fill()
+  context.shadowBlur = 0
+  context.globalAlpha = alpha * 0.34
+  context.lineWidth = Math.max(0.6, primitive.width * 0.08)
+  context.strokeStyle = '#ffffff'
+  context.stroke()
+  context.restore()
 }
 
 function drawGlowingLine(context, primitive, sceneAlpha) {
@@ -179,26 +276,42 @@ function drawGlowingNode(context, primitive, sceneAlpha) {
 
 function drawPrimitive(context, primitive, sceneAlpha) {
   if (primitive.type === 'node') drawGlowingNode(context, primitive, sceneAlpha)
+  else if (primitive.type === 'base') drawBasePrimitive(context, primitive, sceneAlpha)
   else drawGlowingLine(context, primitive, sceneAlpha)
 }
 
-function buildHelixPrimitives({ levels, viewport, mobile, scrollI, mode, entryK, cx, bandY }) {
-  const doUnwind = mode !== 'entry'
-  const entryFacing = mode === 'entry'
+function buildHelixPrimitives({
+  levels,
+  viewport,
+  mobile,
+  scrollI,
+  mode,
+  entryK,
+  entryTransform,
+  cx,
+  bandY,
+  transitionProgress = 0,
+  entryScrollI = scrollI,
+  selectScrollI = scrollI,
+}) {
+  const morph = mode === 'transition' ? clamp(transitionProgress, 0, 1) : mode === 'select' ? 1 : 0
+  const unwindAmount = morph
+  const entryFacing = mode !== 'select'
+  if (mode === 'transition') scrollI = lerp(entryScrollI, selectScrollI, morph)
   const sp = mobile ? 30 : 35
   const nodeGap = sp * RUNG_PER_LEVEL
   const levelCount = levels.length
   const loopRungs = Math.max(1, levelCount * RUNG_PER_LEVEL)
-  const baseR = doUnwind ? (mobile ? 34 : 46) : (mobile ? 58 : 78)
+  const baseR = lerp(mobile ? 58 : 78, mobile ? 34 : 46, unwindAmount)
   const w0 = nodeGap * (mobile ? 0.35 : 0.4)
   const wBand = mobile ? 150 : 200
   const visibleLimit = viewport.w * (mobile ? 0.84 : 0.88)
   const entryTail = mobile ? 38 : 46
-  const ribbonStep = doUnwind ? (mobile ? 0.42 : 0.36) : (mobile ? 0.55 : 0.42)
+  const ribbonStep = lerp(mobile ? 0.55 : 0.42, mobile ? 0.42 : 0.36, unwindAmount)
   const glowScale = mobile ? 0.68 : 0.78
   const entryArcDepth = mobile ? 104 : 220
   const entryArcSpan = mobile ? 680 : 1220
-  const scene = { viewport, mobile, mode, entryK, cx, bandY }
+  const scene = { viewport, mobile, mode, entryK, entryTransform, cx, bandY, transitionProgress: morph }
 
   const arcY = (xx) => {
     if (!entryFacing) return 0
@@ -208,10 +321,14 @@ function buildHelixPrimitives({ levels, viewport, mobile, scrollI, mode, entryK,
 
   let lo
   let hi
-  if (doUnwind) {
+  if (mode === 'select') {
     const screenR = Math.ceil(visibleLimit / sp) + 3
     lo = Math.floor(scrollI) - screenR
     hi = Math.ceil(scrollI) + screenR
+  } else if (mode === 'transition') {
+    const screenR = Math.ceil(visibleLimit / sp) + 3
+    lo = Math.min(-entryTail, Math.floor(scrollI) - screenR)
+    hi = Math.max((levelCount - 1) * RUNG_PER_LEVEL + 3, Math.ceil(scrollI) + screenR)
   } else {
     lo = -entryTail
     hi = (levelCount - 1) * RUNG_PER_LEVEL + 3
@@ -249,11 +366,13 @@ function buildHelixPrimitives({ levels, viewport, mobile, scrollI, mode, entryK,
   const farProfileAtX = (x) => {
     if (!entryFacing) return { scale: 1, opacity: 1, blur: 0, glow: 1 }
     const t = smootherStep(((-x) - entryFarStart) / entryFadeSpan)
+    const entryScale = 1 - entryFarShrink * t
+    const entryOpacity = 0.26 + 0.74 * Math.pow(1 - t, 1.35)
     return {
-      scale: 1 - entryFarShrink * t,
-      opacity: 0.26 + 0.74 * Math.pow(1 - t, 1.35),
-      blur: (mobile ? 0.8 : 1.25) * t,
-      glow: 1 - 0.68 * t,
+      scale: lerp(entryScale, 1, morph),
+      opacity: lerp(entryOpacity, 1, morph),
+      blur: (mobile ? 0.8 : 1.25) * t * (1 - morph),
+      glow: lerp(1 - 0.68 * t, 1, morph),
     }
   }
 
@@ -271,15 +390,17 @@ function buildHelixPrimitives({ levels, viewport, mobile, scrollI, mode, entryK,
   const visualAtX = (x) => {
     const far = farProfileAtX(x)
     const nearT = entryFacing ? smootherStep((x - entryTurnStart) / entryTurnSpan) : 0
-    const nearScale = 1 + (mobile ? 0.44 : 0.36) * nearT
+    const nearScale = 1 + (mobile ? 0.44 : 0.36) * nearT * (1 - morph)
     return { ...far, radiusScale: far.scale * nearScale }
   }
 
-  const outsideVisibleRange = (x, padding = 0) => entryFacing
+  const outsideVisibleRange = (x, padding = 0) => mode === 'transition'
+    ? false
+    : entryFacing
     ? x < -entryFarLimit - padding || x > entryEndX + padding
     : x < -visibleLimit - padding || x > visibleLimit + padding
 
-  const axisAtX = (x) => {
+  const entryAxisAtX = (x) => {
     if (!entryFacing || x <= entryTurnStart) {
       const axisX = entryAxisXAtX(x)
       return { x: axisX, y: arcY(axisX), z: 0, yaw: 0 }
@@ -314,9 +435,17 @@ function buildHelixPrimitives({ levels, viewport, mobile, scrollI, mode, entryK,
     }
   }
 
-  const uOf = (index) => doUnwind
-    ? smoothStep(1 - (Math.abs((index - scrollI) * sp) - w0) / wBand)
-    : 0
+  const axisAtX = (x) => {
+    const entryAxis = entryAxisAtX(x)
+    return {
+      x: lerp(entryAxis.x, x, morph),
+      y: lerp(entryAxis.y, 0, morph),
+      z: lerp(entryAxis.z, 0, morph),
+      yaw: lerp(entryAxis.yaw, 0, morph),
+    }
+  }
+
+  const uOf = (index) => unwindAmount * smoothStep(1 - (Math.abs((index - scrollI) * sp) - w0) / wBand)
   const phaseStep = 0.125
   const phaseTable = []
   let phaseValue = 0
@@ -355,29 +484,31 @@ function buildHelixPrimitives({ levels, viewport, mobile, scrollI, mode, entryK,
   for (let index = lo; index <= hi; index += 1) {
     const x = (index - scrollI) * sp
     if (outsideVisibleRange(x)) continue
-    const unwind = doUnwind ? smoothStep(1 - (Math.abs(x) - w0) / wBand) : 0
+    const unwind = uOf(index)
     const visual = visualAtX(x)
     const axis = axisAtX(x)
     const radius = baseR * (1 + 1.15 * unwind) * visual.radiusScale
     const angle = phaseOf(index)
     const sinAngle = Math.sin(angle * Math.PI / 180)
     const depth = sinAngle * Math.cos(axis.yaw)
-    const loopIndex = doUnwind ? positiveModulo(index, loopRungs) : index
+    const loopIndex = positiveModulo(index, loopRungs)
     const rungInLevel = positiveModulo(loopIndex, RUNG_PER_LEVEL)
     const levelIndex = Math.floor(loopIndex / RUNG_PER_LEVEL)
-    const leftBase = SEQ[positiveModulo(loopIndex, SEQ.length)]
+    const leftBase = SEQ[positiveModulo(index, SEQ.length)]
     const rightBase = DNA_COMP[leftBase]
     const detailScale = 0.74 + 0.26 * visual.scale
     const baseWidth = (mobile ? 7 : 9) * detailScale
     const centerGap = -baseWidth / 2
     const halfLength = (baseR * (1 - 0.52 * unwind) - centerGap / 2) * visual.radiusScale
-    const isLevel = doUnwind
-      ? rungInLevel === 0 && levelIndex < levelCount
-      : rungInLevel === 0 && index >= 0 && index / RUNG_PER_LEVEL < levelCount
-    const baseOpacity = (isLevel ? 1 : 0.92 - 0.12 * unwind) * visual.opacity
+    const entryLevel = positiveModulo(index, RUNG_PER_LEVEL) === 0
+      && index >= 0
+      && index / RUNG_PER_LEVEL < levelCount
+    const selectLevel = rungInLevel === 0 && levelIndex < levelCount
+    const levelStrength = lerp(entryLevel ? 1 : 0, selectLevel ? 1 : 0, morph)
+    const baseOpacity = (0.92 - 0.12 * unwind + 0.08 * levelStrength) * visual.opacity
     const topPoint3d = nodePoint(index, -1)
     const bottomPoint3d = nodePoint(index, 1)
-    const topMix = clamp(halfLength / Math.max(1, radius), 0, 0.9)
+    const topMix = clamp(halfLength / Math.max(1, radius), 0, 1.08)
     const topInner3d = {
       x: topPoint3d.x + (axis.x - topPoint3d.x) * topMix,
       y: topPoint3d.y + (axis.y - topPoint3d.y) * topMix,
@@ -393,7 +524,7 @@ function buildHelixPrimitives({ levels, viewport, mobile, scrollI, mode, entryK,
     const topInner = projectPoint(topInner3d, scene)
     const bottomInner = projectPoint(bottomInner3d, scene)
     const nodeRadius = 5 * detailScale
-    const glow = Math.max(2, 7 * (isLevel ? 1.5 : 1) * glowScale * (0.55 + 0.45 * visual.glow) + visual.blur * 1.8)
+    const glow = Math.max(2, 7 * (1 + 0.5 * levelStrength) * glowScale * (0.55 + 0.45 * visual.glow) + visual.blur * 1.8)
 
     primitives.push({
       type: 'base',
@@ -401,6 +532,7 @@ function buildHelixPrimitives({ levels, viewport, mobile, scrollI, mode, entryK,
       from: topPoint,
       to: topInner,
       width: baseWidth * topPoint.scale,
+      letter: leftBase,
       color: BASE_COLORS[leftBase],
       glow,
       alpha: baseOpacity,
@@ -413,6 +545,7 @@ function buildHelixPrimitives({ levels, viewport, mobile, scrollI, mode, entryK,
       from: bottomPoint,
       to: bottomInner,
       width: baseWidth * bottomPoint.scale,
+      letter: rightBase,
       color: BASE_COLORS[rightBase],
       glow,
       alpha: baseOpacity,
@@ -488,6 +621,7 @@ function drawMrna({
   selectedIndex,
   qIndex,
   answered,
+  translationProgress,
   txSpan,
   txScroll,
   txScrollEnd,
@@ -512,6 +646,8 @@ function drawMrna({
   const translateX = shiftX * liftProgress
   const translateY = (headerY - baseY) * liftProgress
   const visible = []
+  let minDockedX = Infinity
+  let maxDockedX = -Infinity
   const fullPairWindow = mobile ? 2.6 : 3.2
   const pairWindow = fullPairWindow * Math.min(1, (txScroll || 0) / (fullPairWindow + 0.8))
 
@@ -522,15 +658,19 @@ function drawMrna({
     const reveal = transcribing ? clamp(distance / 0.55, 0, 1) : 1
     const yOffset = transcribing ? (1 - reveal) * (mobile ? 72 : 88) : 0
     const opacity = (transcribing ? Math.min(1, 0.1 + reveal * 1.6) : 1) * alpha
+    if (!transcribing || reveal >= 1) {
+      minDockedX = Math.min(minDockedX, x)
+      maxDockedX = Math.max(maxDockedX, x)
+    }
     if (x < -90 || x > viewport.w + 170) continue
     const dnaBase = SEQ[positiveModulo(rung, SEQ.length)]
     const base = MRNA_COMP[dnaBase]
-    visible.push({ x, y: baseY + translateY + yOffset, opacity, color: BASE_COLORS[base] })
+    visible.push({ x, y: baseY + translateY + yOffset, opacity, color: BASE_COLORS[base], letter: base })
   }
 
-  if (visible.length > 1) {
-    const left = visible[0].x - (transcribing ? 0 : 60)
-    const right = visible[visible.length - 1].x + (transcribing ? 0 : 60)
+  if (maxDockedX > minDockedX) {
+    const left = minDockedX - (transcribing ? 0 : 60)
+    const right = maxDockedX + (transcribing ? 0 : 60)
     drawGlowingLine(context, {
       from: { x: left, y: baseY + translateY },
       to: { x: right, y: baseY + translateY },
@@ -552,21 +692,23 @@ function drawMrna({
       glow: 8,
       alpha: base.opacity,
     }, 1)
-    drawGlowingLine(context, {
+    drawBasePrimitive(context, {
+      type: 'base',
       from: { x: base.x, y: base.y + 1 },
       to: { x: base.x, y: base.y + barHeight },
       width: mobile ? 7 : 9,
+      letter: base.letter,
       color: base.color,
       glowColor: base.color,
       glow: 9,
       alpha: base.opacity,
-      gradient: true,
     }, 1)
   }
 
   if (transcribing) return
 
-  const progress = qIndex + (answered ? 1 : 0)
+  const targetProgress = qIndex + (answered ? 1 : 0)
+  const progress = translationProgress ?? targetProgress
   const ribosomeRung = firstRung + 4 + progress * 3
   const ribosomeX = cx + (ribosomeRung - scroll) * gap + translateX
   const ribosomeY = baseY + translateY
@@ -581,30 +723,38 @@ function drawMrna({
   context.strokeStyle = 'rgba(160,205,255,.34)'
   context.lineWidth = 1
   context.beginPath()
-  context.ellipse(ribosomeX, ribosomeY + height * 0.28, width / 2, height / 2, 0, 0, Math.PI * 2)
+  context.ellipse(ribosomeX, ribosomeY - height * 0.04, width / 2, height / 2, 0, 0, Math.PI * 2)
   context.fill()
   context.stroke()
   context.beginPath()
-  context.ellipse(ribosomeX, ribosomeY - height * 0.12, width * 0.31, height * 0.25, 0, 0, Math.PI * 2)
+  context.ellipse(ribosomeX, ribosomeY + height * 0.67, width * 0.31, height * 0.25, 0, 0, Math.PI * 2)
   context.fill()
   context.stroke()
   context.restore()
 
   const palette = ['#ffb24a', '#ff8d5a', '#ffd24a', '#ff7a9c', '#c79bff', '#7fd4ff', '#6fe0a0']
-  const sway = Math.sin(now / 680) * (mobile ? 2 : 3)
+  const swayAngle = Math.sin(now / 670) * 2.4 * Math.PI / 180
+  const chainAnchor = { x: ribosomeX - 6, y: ribosomeY + 6 }
   const points = []
-  for (let index = 0; index < progress; index += 1) {
+  const peptideCount = Math.ceil(Math.max(0, targetProgress))
+  for (let index = 0; index < peptideCount; index += 1) {
     const back = progress - index
+    if (back <= 0) continue
     const seed = index * 127.1 + 311.7
     const jitterX = Math.sin(seed) * (mobile ? 7 : 9)
     const jitterY = Math.cos(seed * 1.7) * (mobile ? 7 : 9)
     const stepX = mobile ? 30 : 40
     const rise = (mobile ? 50 : 66) * (1 - Math.exp(-back / 2.4))
     const sag = (mobile ? 14 : 20) * Math.max(0, 1 - Math.exp(-(back - 1) / 3))
+    const rawX = ribosomeX - 8 - back * stepX + jitterX
+    const rawY = ribosomeY + 10 + rise - sag - jitterY
+    const offsetX = rawX - chainAnchor.x
+    const offsetY = rawY - chainAnchor.y
     points.push({
-      x: ribosomeX - 8 - back * stepX + jitterX,
-      y: ribosomeY + 18 + rise - sag + jitterY + sway,
+      x: chainAnchor.x + offsetX * Math.cos(swayAngle) - offsetY * Math.sin(swayAngle),
+      y: chainAnchor.y + offsetX * Math.sin(swayAngle) + offsetY * Math.cos(swayAngle),
       color: palette[index % palette.length],
+      appearance: clamp(back / 0.75, 0, 1),
     })
   }
 
@@ -616,22 +766,22 @@ function drawMrna({
       color: points[index].color,
       glowColor: '#b4d2ff',
       glow: 6,
-      alpha,
+      alpha: alpha * Math.min(points[index].appearance, points[index + 1].appearance),
     }, 1)
   }
   for (let index = 0; index < points.length; index += 1) {
     drawGlowingNode(context, {
       point: points[index],
-      radius: (mobile ? 9 : 11) + (index === points.length - 1 ? 2 : 0),
+      radius: ((mobile ? 9 : 11) + (index === points.length - 1 ? 2 : 0)) * (0.72 + 0.28 * points[index].appearance),
       color: points[index].color,
       glowColor: points[index].color,
       glow: 12,
-      alpha,
+      alpha: alpha * points[index].appearance,
     }, 1)
   }
 }
 
-function drawScene(context, props, elapsed, now) {
+function drawScene(context, props, elapsed, now, translationProgress) {
   const {
     levels,
     viewport,
@@ -645,6 +795,7 @@ function drawScene(context, props, elapsed, now) {
     qIndex,
     answered,
     entryK,
+    entryTransform,
     cx,
     bandY,
     entryDuration,
@@ -653,7 +804,7 @@ function drawScene(context, props, elapsed, now) {
   const sp = mobile ? 30 : 35
   const entryScroll = Math.max(0, (levels.length - 1) * RUNG_PER_LEVEL - 24)
   const baseSelectScroll = selectedIndex * RUNG_PER_LEVEL
-  const helixOptions = { levels, viewport, mobile, entryK, cx, bandY }
+  const helixOptions = { levels, viewport, mobile, entryK, entryTransform, cx, bandY }
   let txScroll = phase === 'transcribe'
     ? smootherStep(elapsed / Math.max(1, txDuration)) * txScrollEnd
     : txScrollEnd
@@ -665,8 +816,14 @@ function drawScene(context, props, elapsed, now) {
 
   if (phase === 'entryToSelect') {
     const progress = smootherStep(elapsed / entryDuration)
-    drawHelix(context, { ...helixOptions, scrollI: entryScroll, mode: 'entry' }, 1 - progress)
-    drawHelix(context, { ...helixOptions, scrollI: baseSelectScroll, mode: 'select' }, smoothStep((progress - 0.14) / 0.86))
+    drawHelix(context, {
+      ...helixOptions,
+      scrollI: entryScroll,
+      mode: 'transition',
+      transitionProgress: progress,
+      entryScrollI: entryScroll,
+      selectScrollI: baseSelectScroll,
+    }, 1)
     return
   }
 
@@ -688,6 +845,7 @@ function drawScene(context, props, elapsed, now) {
       selectedIndex,
       qIndex,
       answered,
+      translationProgress,
       txSpan,
       txScroll,
       txScrollEnd,
@@ -711,6 +869,7 @@ function drawScene(context, props, elapsed, now) {
       selectedIndex,
       qIndex,
       answered,
+      translationProgress,
       txSpan,
       txScroll: txScrollEnd,
       txScrollEnd,
@@ -733,6 +892,7 @@ function drawScene(context, props, elapsed, now) {
       selectedIndex,
       qIndex,
       answered,
+      translationProgress,
       txSpan,
       txScroll: txScrollEnd,
       txScrollEnd,
@@ -769,6 +929,7 @@ export default function DnaCanvasStage(props) {
   const canvasRef = useRef(null)
   const phaseStartedAtRef = useRef(0)
   const previousPhaseRef = useRef(null)
+  const translationRef = useRef({ from: 0, to: 0, startedAt: 0 })
 
   useEffect(() => {
     if (previousPhaseRef.current !== props.phase) {
@@ -776,6 +937,18 @@ export default function DnaCanvasStage(props) {
       phaseStartedAtRef.current = performance.now()
     }
   }, [props.phase])
+
+  useEffect(() => {
+    const now = performance.now()
+    const previous = translationRef.current
+    const previousProgress = smootherStep((now - previous.startedAt) / 600)
+    const current = lerp(previous.from, previous.to, previousProgress)
+    translationRef.current = {
+      from: current,
+      to: props.qIndex + (props.answered ? 1 : 0),
+      startedAt: now,
+    }
+  }, [props.answered, props.qIndex])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -794,13 +967,28 @@ export default function DnaCanvasStage(props) {
 
     let animationFrame = null
     let cancelled = false
+    let lastPaintAt = 0
+    const frameInterval = 1000 / (props.mobile ? 36 : 50)
     const paint = (now) => {
       if (cancelled) return
+      if (lastPaintAt && now - lastPaintAt < frameInterval) {
+        animationFrame = requestAnimationFrame(paint)
+        return
+      }
+      lastPaintAt = now
       const elapsed = Math.max(0, now - phaseStartedAtRef.current)
+      const translation = translationRef.current
+      const translationElapsed = Math.max(0, now - translation.startedAt)
+      const translationProgress = lerp(
+        translation.from,
+        translation.to,
+        smootherStep(translationElapsed / 600)
+      )
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
       context.clearRect(0, 0, props.viewport.w, props.viewport.h)
-      drawScene(context, props, elapsed, now)
-      if (shouldAnimate(props, elapsed)) animationFrame = requestAnimationFrame(paint)
+      drawScene(context, props, elapsed, now, translationProgress)
+      const translationAnimating = translationElapsed < 640 && Math.abs(translation.to - translation.from) > 0.001
+      if (shouldAnimate(props, elapsed) || translationAnimating) animationFrame = requestAnimationFrame(paint)
     }
     paint(performance.now())
 
@@ -815,6 +1003,7 @@ export default function DnaCanvasStage(props) {
     props.dragDelta,
     props.entryDuration,
     props.entryK,
+    props.entryTransform,
     props.levels,
     props.mobile,
     props.phase,

@@ -4,7 +4,7 @@ import { sample } from '../utils/shuffle.js'
 import { getProgress, saveHighScore, saveProgress, syncWrongAfterSession, unlockAchievements } from '../utils/storage.js'
 import { evaluateAchievements } from '../utils/achievements.js'
 import { getTitle, studyAdvice, toScore } from '../utils/score.js'
-import DnaCanvasStage, { supportsDnaCanvas } from '../components/DnaCanvasStage.jsx'
+import DnaCanvasStage, { getEntryTransform, supportsDnaCanvas } from '../components/DnaCanvasStage.jsx'
 
 const BASES = ['A', 'T', 'C', 'G']
 const SEQ = ['A', 'C', 'T', 'G', 'A', 'T', 'C', 'G', 'T', 'A']
@@ -1006,6 +1006,10 @@ export default function DnaReviewGame() {
   const bandY = mobile ? viewport.h * 0.4 : viewport.h * 0.5
   // 主页 DNA 随屏幕宽度等比缩放(以 1440 为基准),让透视和大小在任何分辨率下比例一致,不再"偏"。
   const entryK = Math.min(1.7, Math.max(0.62, viewport.w / 1440))
+  const entryTransform = useMemo(
+    () => getEntryTransform(viewport, mobile, entryK),
+    [entryK, mobile, viewport]
+  )
   const selectedLevel = levels[selectedIndex] || levels[0]
   const visualIndex = phase === 'select'
     ? wrapLevelIndex(Math.round((selectedIndex * RUNG_PER_LEVEL - dragDelta / sp) / RUNG_PER_LEVEL), levels.length)
@@ -1400,9 +1404,7 @@ export default function DnaReviewGame() {
   }
 
   const entryScrollI = Math.max(0, (levels.length - 1) * RUNG_PER_LEVEL - 24)
-  const entryWrapTransform = mobile
-    ? `translate(${viewport.w * -0.38}px,${viewport.h * 0.3}px) scale3d(${0.88 * entryK},${0.88 * entryK},${entryK}) rotateZ(38deg) rotateY(-24deg)`
-    : `translate(${viewport.w * -0.25}px,${viewport.h * 0.26}px) scale3d(${1.02 * entryK},${1.02 * entryK},${entryK}) rotateZ(38deg) rotateY(-30deg)`
+  const entryWrapTransform = `translate(${entryTransform.translateX}px,${entryTransform.translateY}px) scale3d(${entryTransform.scaleX},${entryTransform.scaleY},${entryTransform.scaleZ}) rotateZ(${entryTransform.rotateZ}deg) rotateY(${entryTransform.rotateY}deg)`
   const selectScrollI = selectedIndex * RUNG_PER_LEVEL
     - (phase === 'select' ? dragDelta / sp : 0)
     + (phase === 'transcribe' ? txScroll : 0)
@@ -1525,6 +1527,7 @@ export default function DnaReviewGame() {
           qIndex={qIndex}
           answered={answered}
           entryK={entryK}
+          entryTransform={entryTransform}
           cx={cx}
           bandY={bandY}
           entryDuration={ENTRY_TO_SELECT_MS}
@@ -1534,7 +1537,7 @@ export default function DnaReviewGame() {
         <>
           {phase === 'entryToSelect' ? (
             <>
-              <div className="dna-helix-layer dna-helix-entry-out" data-dna-renderer="dom" style={{ perspective: 1500 * entryK, perspectiveOrigin: '20% 30%' }}>
+              <div className="dna-helix-layer dna-helix-entry-out" data-dna-renderer="dom" style={{ perspective: entryTransform.perspective, perspectiveOrigin: `${entryTransform.originX}px ${entryTransform.originY}px` }}>
                 <div style={{ ...bridgeWrapBase, transform: entryWrapTransform }}>{entryBridgeHelix}</div>
               </div>
               <div className="dna-helix-layer dna-helix-select-in" data-dna-renderer="dom" style={{ perspective: 'none', perspectiveOrigin: `${cx}px ${bandY}px` }}>
@@ -1542,7 +1545,7 @@ export default function DnaReviewGame() {
               </div>
             </>
           ) : (
-            <div className="dna-helix-layer" data-dna-renderer="dom" style={{ perspective: phase === 'entry' ? 1500 * entryK : 'none', perspectiveOrigin: phase === 'entry' ? '20% 30%' : `${cx}px ${bandY}px` }}>
+            <div className="dna-helix-layer" data-dna-renderer="dom" style={{ perspective: phase === 'entry' ? entryTransform.perspective : 'none', perspectiveOrigin: phase === 'entry' ? `${entryTransform.originX}px ${entryTransform.originY}px` : `${cx}px ${bandY}px` }}>
               <div style={helixWrapStyle}>{helix}</div>
             </div>
           )}
