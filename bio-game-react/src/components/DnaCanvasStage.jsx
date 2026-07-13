@@ -662,7 +662,11 @@ function drawMrna({
   const headerY = mobile ? 98 : 122
   const barHeight = mobile ? 20 : 26
   const offLeft = -(2.5 * gap)
-  const scroll = transcribing ? txScroll : firstRung + (txScrollEnd || span)
+  // Transcription progress is local to the selected chapter. Include the
+  // chapter offset in both phases so the final transcription frame and the
+  // first question frame share the same coordinate system.
+  const localScroll = transcribing ? txScroll : (txScrollEnd || span)
+  const scroll = firstRung + localScroll
   const firstX = cx + (firstRung - scroll) * gap
   const shiftX = offLeft - firstX
   const translateX = shiftX * liftProgress
@@ -691,11 +695,9 @@ function drawMrna({
   }
 
   if (maxDockedX > minDockedX) {
-    const left = minDockedX - (transcribing ? 0 : 60)
-    const right = maxDockedX + (transcribing ? 0 : 60)
     drawGlowingLine(context, {
-      from: { x: left, y: baseY + translateY },
-      to: { x: right, y: baseY + translateY },
+      from: { x: minDockedX, y: baseY + translateY },
+      to: { x: maxDockedX, y: baseY + translateY },
       width: mobile ? 6 : 7,
       color: '#d9c6ff',
       glowColor: '#bfa0ff',

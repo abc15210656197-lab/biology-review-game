@@ -616,7 +616,8 @@ function buildMrna({
   const barH = mobile ? 20 : 26
   const isTrans = phase === 'transcribe'
   const offLeft = -(2.5 * gap)
-  const mScroll = isTrans ? txScroll : (j0 + (txScrollEnd || span))
+  const localScroll = isTrans ? txScroll : (txScrollEnd || span)
+  const mScroll = j0 + localScroll
   const lifted = phase !== 'transcribe' && mrnaLift
   const sx0 = cx + (j0 - mScroll) * gap
   const shiftX = lifted ? offLeft - sx0 : 0
@@ -687,16 +688,15 @@ function buildMrna({
   }
 
   if (maxX > minX) {
-    const ext = isTrans ? 0 : 60
     const rh2 = mobile ? 6 : 7
     kids.unshift(
       <div
         key="bb"
         style={{
           position: 'absolute',
-          left: minX - ext,
+          left: minX,
           top: tyM,
-          width: maxX - minX + ext * 2,
+          width: maxX - minX,
           height: rh2,
           marginTop: -rh2 / 2,
           borderRadius: rh2,
