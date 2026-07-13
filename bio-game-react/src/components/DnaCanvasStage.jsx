@@ -494,7 +494,7 @@ function buildHelixPrimitives({
     const loopIndex = positiveModulo(index, loopRungs)
     const rungInLevel = positiveModulo(loopIndex, RUNG_PER_LEVEL)
     const levelIndex = Math.floor(loopIndex / RUNG_PER_LEVEL)
-    const leftBase = SEQ[positiveModulo(index, SEQ.length)]
+    const leftBase = SEQ[positiveModulo(loopIndex, SEQ.length)]
     const rightBase = DNA_COMP[leftBase]
     const detailScale = 0.74 + 0.26 * visual.scale
     const baseWidth = (mobile ? 7 : 9) * detailScale
@@ -805,6 +805,7 @@ function drawScene(context, props, elapsed, now, translationProgress) {
   const sp = mobile ? 30 : 35
   const entryScroll = Math.max(0, (levels.length - 1) * RUNG_PER_LEVEL - 24)
   const baseSelectScroll = selectedIndex * RUNG_PER_LEVEL
+  const transitionSelectScroll = baseSelectScroll + levels.length * RUNG_PER_LEVEL
   const helixOptions = { levels, viewport, mobile, entryK, entryTransform, cx, bandY }
   let txScroll = phase === 'transcribe'
     ? smootherStep(elapsed / Math.max(1, txDuration)) * txScrollEnd
@@ -823,7 +824,7 @@ function drawScene(context, props, elapsed, now, translationProgress) {
       mode: 'transition',
       transitionProgress: progress,
       entryScrollI: entryScroll,
-      selectScrollI: baseSelectScroll,
+      selectScrollI: transitionSelectScroll,
     }, 1)
     return
   }

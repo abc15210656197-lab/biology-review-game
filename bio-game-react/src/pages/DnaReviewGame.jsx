@@ -1541,7 +1541,7 @@ export default function DnaReviewGame() {
     : { position: 'absolute', left: '52%', right: '4%', top: 0, bottom: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', zIndex: 31, transform: 'translateZ(0)' }
   const selCardStyle = mobile
     ? { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, padding: '0 24px', pointerEvents: 'auto', opacity: extracting ? 0 : 1, transition: 'opacity .4s ease' }
-    : { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 20, padding: '34px 38px', maxWidth: 460, borderRadius: 26, background: 'linear-gradient(160deg, rgba(14,22,38,.62), rgba(8,12,22,.42))', border: '1px solid rgba(120,150,200,.18)', boxShadow: '0 30px 70px -30px rgba(0,0,0,.7), inset 0 0 30px rgba(80,120,200,.06)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', pointerEvents: 'auto', opacity: extracting ? 0 : 1, transition: 'opacity .4s ease' }
+    : { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 20, width: 'min(460px, 42vw)', height: 290, padding: '34px 38px', borderRadius: 26, background: 'linear-gradient(160deg, rgba(14,22,38,.62), rgba(8,12,22,.42))', border: '1px solid rgba(120,150,200,.18)', boxShadow: '0 30px 70px -30px rgba(0,0,0,.7), inset 0 0 30px rgba(80,120,200,.06)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', pointerEvents: 'auto', opacity: extracting ? 0 : 1, transition: 'opacity .4s ease' }
   const chipStyle = { width: mobile ? 13 : 15, height: mobile ? 50 : 58, borderRadius: 7, background: 'linear-gradient(180deg, #8fb4e6, #8fb4e677)', border: '1px solid #8fb4e6', boxShadow: '0 0 24px #8fb4e6aa, inset 0 0 8px #8fb4e666', flex: 'none' }
   const qOuterStyle = { position: 'absolute', inset: 0, zIndex: 30, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', overflowY: 'auto', WebkitOverflowScrolling: 'touch', padding: mobile ? '118px 16px 40px' : '230px 24px 48px', transform: 'translateZ(0)' }
   const qInnerStyle = { width: '100%', maxWidth: mobile ? 560 : 720 }
@@ -1652,7 +1652,7 @@ export default function DnaReviewGame() {
             <div className={extracting ? '' : mobile ? 'cardpop-u' : 'cardpop-l'} style={selCardStyle}>
               <ChapterCrossfade
                 index={visualIndex}
-                style={{ display: 'flex', flexDirection: 'column', alignItems: mobile ? 'center' : 'flex-start', gap: 20 }}
+                style={{ display: 'flex', flexDirection: 'column', alignItems: mobile ? 'center' : 'flex-start', justifyContent: mobile ? 'flex-start' : 'space-between', gap: 20, width: '100%', height: mobile ? 'auto' : '100%' }}
               >
                 {(displayIndex) => {
                   const displayLevel = levels[displayIndex] || visualLevel
