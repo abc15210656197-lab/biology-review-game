@@ -871,6 +871,36 @@ function buildMrna({
   )
 }
 
+function ChapterCrossfade({ index, children, style }) {
+  const [displayIndex, setDisplayIndex] = useState(index)
+  const [visible, setVisible] = useState(true)
+  const latestIndex = useRef(index)
+
+  useEffect(() => {
+    latestIndex.current = index
+    if (index === displayIndex) return undefined
+    setVisible(false)
+    const timer = window.setTimeout(() => {
+      setDisplayIndex(latestIndex.current)
+      setVisible(true)
+    }, 140)
+    return () => window.clearTimeout(timer)
+  }, [displayIndex, index])
+
+  return (
+    <div
+      style={{
+        ...style,
+        opacity: visible ? 1 : 0,
+        transition: 'opacity .16s ease',
+        pointerEvents: visible ? 'auto' : 'none',
+      }}
+    >
+      {children(displayIndex)}
+    </div>
+  )
+}
+
 function QuizOptions({ question, chosen, answered, onChoose, mobile }) {
   const letters = ['A', 'B', 'C', 'D', 'E', 'F']
   return (
@@ -984,6 +1014,7 @@ export default function DnaReviewGame() {
   const [txScrollEnd, setTxScrollEnd] = useState(0)
   const [txDuration, setTxDuration] = useState(0)
   const [mrnaLift, setMrnaLift] = useState(false)
+  const [keepMrnaDocked, setKeepMrnaDocked] = useState(false)
   const [dnaBack, setDnaBack] = useState(false)
   const [quizQuestions, setQuizQuestions] = useState([])
   const [qIndex, setQIndex] = useState(0)
@@ -1151,13 +1182,18 @@ export default function DnaReviewGame() {
       const stepDelta = Math.round(-currentDragDelta / nodeGap)
       const nextSelected = wrapLevelIndex(oldSelected + stepDelta, levels.length)
       const resid0 = currentDragDelta + stepDelta * nodeGap
+      applyDragDelta(resid0)
       setSelectedIndex(nextSelected)
       setDragging(false)
+      if (Math.abs(resid0) < 0.5) {
+        applyDragDelta(0)
+        return
+      }
       const t0 = performance.now()
-      const duration = 420
+      const duration = 260
       const step = (now) => {
         const p = clamp((now - t0) / duration, 0, 1)
-        const ease = 1 - Math.pow(1 - p, 3)
+        const ease = 1 - Math.pow(1 - p, 4)
         applyDragDelta(resid0 * (1 - ease))
         if (p < 1) queueRaf(step)
       }
@@ -1211,6 +1247,7 @@ export default function DnaReviewGame() {
     setTxScroll(0)
     setTxFade(false)
     setMrnaLift(false)
+    setKeepMrnaDocked(false)
     setPhase('transcribe')
 
     if (reducedMotion) {
@@ -1359,6 +1396,7 @@ export default function DnaReviewGame() {
     quizStartedAtRef.current = null
     setPhase('rewind')
     setMrnaLift(false)
+    setKeepMrnaDocked(false)
     setDnaBack(false)
     setAnswer(null)
     setAnswered(false)
@@ -1396,7 +1434,15 @@ export default function DnaReviewGame() {
   }
 
   function retry() {
-    startChapter(selectedIndex)
+    if (phase !== 'result' || resultLeaving) return
+    setResultLeaving(true)
+    setTimer(() => {
+      const prepared = prepareLevel(selectedIndex)
+      if (!prepared.length) return
+      setKeepMrnaDocked(true)
+      setMrnaLift(true)
+      setPhase('question')
+    }, reducedMotion ? 0 : STAGE_EXIT_MS)
   }
 
   function nextLevel() {
@@ -1526,6 +1572,7 @@ export default function DnaReviewGame() {
           txDuration={txDuration}
           qIndex={qIndex}
           answered={answered}
+          keepMrnaDocked={keepMrnaDocked}
           entryK={entryK}
           entryTransform={entryTransform}
           cx={cx}
@@ -1589,23 +1636,42 @@ export default function DnaReviewGame() {
               transition: 'opacity .4s ease',
             }}
           >
-            <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
-              <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', fontSize: mobile ? 11 : 12, letterSpacing: '.28em', color: '#8fb4e6', opacity: 0.85, textTransform: 'uppercase' }}>CHAPTER {pad2(visualIndex)}</div>
-              <div style={{ fontSize: mobile ? 18 : 22, fontWeight: 600, color: '#eaf4ff', letterSpacing: '.04em', textShadow: '0 0 18px #8fb4e6aa', whiteSpace: mobile ? 'normal' : 'nowrap', maxWidth: mobile ? '78vw' : '620px' }}>{visualLevel.name}</div>
-            </div>
+            <ChapterCrossfade index={visualIndex}>
+              {(displayIndex) => {
+                const displayLevel = levels[displayIndex] || visualLevel
+                return (
+                  <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
+                    <div style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', fontSize: mobile ? 11 : 12, letterSpacing: '.28em', color: '#8fb4e6', opacity: 0.85, textTransform: 'uppercase' }}>CHAPTER {pad2(displayIndex)}</div>
+                    <div style={{ fontSize: mobile ? 18 : 22, fontWeight: 600, color: '#eaf4ff', letterSpacing: '.04em', textShadow: '0 0 18px #8fb4e6aa', whiteSpace: mobile ? 'normal' : 'nowrap', maxWidth: mobile ? '78vw' : '620px' }}>{displayLevel.name}</div>
+                  </div>
+                )
+              }}
+            </ChapterCrossfade>
           </div>
           <div className={selectUiClass} style={selCardWrapStyle}>
             <div className={extracting ? '' : mobile ? 'cardpop-u' : 'cardpop-l'} style={selCardStyle}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                <div style={chipStyle} />
-                <div style={{ textAlign: 'left', flex: 1 }}>
-                  <div style={{ fontSize: 11, letterSpacing: '.24em', color: '#6f86a8', textTransform: 'uppercase', fontFamily: '"Space Grotesk", "Segoe UI", sans-serif' }}>Chapter {pad2(visualIndex)}</div>
-                  <div style={{ fontSize: 'clamp(19px,2.6vw,26px)', fontWeight: 500, letterSpacing: '.03em' }}>{visualLevel.name}</div>
-                  <div style={{ fontSize: 12, color: '#6f86a8', fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', letterSpacing: '.08em' }}>{visualLevel.en}</div>
-                </div>
-              </div>
-              <button type="button" className="dna-glass-btn" disabled={phase !== 'select'} onClick={() => startChapter(visualIndex)} style={glassBtn('#8fb4e6', { color: '#eaf4ff' })}>进入此章 →</button>
-              <div style={{ fontSize: 12, color: '#5a6f90', letterSpacing: '.16em' }}>← 拖动 DNA 链 →</div>
+              <ChapterCrossfade
+                index={visualIndex}
+                style={{ display: 'flex', flexDirection: 'column', alignItems: mobile ? 'center' : 'flex-start', gap: 20 }}
+              >
+                {(displayIndex) => {
+                  const displayLevel = levels[displayIndex] || visualLevel
+                  return (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                        <div style={chipStyle} />
+                        <div style={{ textAlign: 'left', flex: 1 }}>
+                          <div style={{ fontSize: 11, letterSpacing: '.24em', color: '#6f86a8', textTransform: 'uppercase', fontFamily: '"Space Grotesk", "Segoe UI", sans-serif' }}>Chapter {pad2(displayIndex)}</div>
+                          <div style={{ fontSize: 'clamp(19px,2.6vw,26px)', fontWeight: 500, letterSpacing: '.03em' }}>{displayLevel.name}</div>
+                          <div style={{ fontSize: 12, color: '#6f86a8', fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', letterSpacing: '.08em' }}>{displayLevel.en}</div>
+                        </div>
+                      </div>
+                      <button type="button" className="dna-glass-btn" disabled={phase !== 'select'} onClick={() => startChapter(displayIndex)} style={glassBtn('#8fb4e6', { color: '#eaf4ff' })}>进入此章 →</button>
+                      <div style={{ fontSize: 12, color: '#5a6f90', letterSpacing: '.16em' }}>← 拖动 DNA 链 →</div>
+                    </>
+                  )
+                }}
+              </ChapterCrossfade>
             </div>
           </div>
         </section>

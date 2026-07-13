@@ -736,7 +736,7 @@ function drawMrna({
   const swayAngle = Math.sin(now / 670) * 2.4 * Math.PI / 180
   const chainAnchor = { x: ribosomeX - 6, y: ribosomeY + 6 }
   const points = []
-  const peptideCount = Math.ceil(Math.max(0, targetProgress))
+  const peptideCount = Math.ceil(Math.max(0, targetProgress, progress))
   for (let index = 0; index < peptideCount; index += 1) {
     const back = progress - index
     if (back <= 0) continue
@@ -794,6 +794,7 @@ function drawScene(context, props, elapsed, now, translationProgress) {
     txDuration,
     qIndex,
     answered,
+    keepMrnaDocked,
     entryK,
     entryTransform,
     cx,
@@ -882,7 +883,9 @@ function drawScene(context, props, elapsed, now, translationProgress) {
   }
 
   if (phase === 'question' || phase === 'result') {
-    const liftProgress = phase === 'result' ? 1 : smootherStep((elapsed - 45) / 1050)
+    const liftProgress = phase === 'result' || keepMrnaDocked
+      ? 1
+      : smootherStep((elapsed - 45) / 1050)
     drawMrna({
       context,
       viewport,
@@ -1004,6 +1007,7 @@ export default function DnaCanvasStage(props) {
     props.entryDuration,
     props.entryK,
     props.entryTransform,
+    props.keepMrnaDocked,
     props.levels,
     props.mobile,
     props.phase,

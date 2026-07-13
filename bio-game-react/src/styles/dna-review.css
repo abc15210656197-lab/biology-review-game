@@ -87,7 +87,7 @@ button {
 }
 
 .dna-select-stage-bridge {
-  animation: dna-select-stage-bridge .68s cubic-bezier(.2, .75, .2, 1) .32s both;
+  animation: dna-select-stage-bridge .38s cubic-bezier(.2, .75, .2, 1) .74s both;
 }
 
 .dna-helix-entry-out {
