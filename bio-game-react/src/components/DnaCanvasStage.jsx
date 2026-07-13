@@ -12,6 +12,8 @@ const BASE_COLORS = {
 }
 const RUNG_PER_LEVEL = 6
 const PITCH = 60
+const ENTRY_SPIN_AMPLITUDE = 3.6
+const ENTRY_SPIN_PERIOD = 12000
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value))
@@ -293,6 +295,7 @@ function buildHelixPrimitives({
   transitionProgress = 0,
   entryScrollI = scrollI,
   selectScrollI = scrollI,
+  axialRotation = 0,
 }) {
   const morph = mode === 'transition' ? clamp(transitionProgress, 0, 1) : mode === 'select' ? 1 : 0
   const unwindAmount = morph
@@ -319,22 +322,27 @@ function buildHelixPrimitives({
     return -entryArcDepth * (1 - 1 / (1 + ratio * ratio))
   }
 
+  const entryLo = -entryTail
+  const entryHi = (levelCount - 1) * RUNG_PER_LEVEL + 3
+  const screenR = Math.ceil(visibleLimit / sp) + 3
+  const selectLo = Math.floor(selectScrollI) - screenR
+  const selectHi = Math.ceil(selectScrollI) + screenR
   let lo
   let hi
   if (mode === 'select') {
-    const screenR = Math.ceil(visibleLimit / sp) + 3
     lo = Math.floor(scrollI) - screenR
     hi = Math.ceil(scrollI) + screenR
   } else if (mode === 'transition') {
-    const screenR = Math.ceil(visibleLimit / sp) + 3
-    lo = Math.min(-entryTail, Math.floor(scrollI) - screenR)
-    hi = Math.max((levelCount - 1) * RUNG_PER_LEVEL + 3, Math.ceil(scrollI) + screenR)
+    lo = Math.min(entryLo, selectLo)
+    hi = Math.max(entryHi, selectHi)
   } else {
-    lo = -entryTail
-    hi = (levelCount - 1) * RUNG_PER_LEVEL + 3
+    lo = entryLo
+    hi = entryHi
   }
 
-  const entryEndX = (hi - scrollI) * sp
+  // The entry curve must be based on the exact same endpoint during the first
+  // transition frame. Using the union range here makes the large near end jump.
+  const entryEndX = (entryHi - entryScrollI) * sp
   const entryTurnStart = entryEndX * 0.36
   const entryTurnSpan = Math.max(1, entryEndX - entryTurnStart)
   const entryTurnMax = (mobile ? 56 : 50) * Math.PI / 180
@@ -400,6 +408,13 @@ function buildHelixPrimitives({
     ? x < -entryFarLimit - padding || x > entryEndX + padding
     : x < -visibleLimit - padding || x > visibleLimit + padding
 
+  const transitionPresenceAt = (index) => {
+    if (mode !== 'transition') return 1
+    const inEntry = index >= entryLo && index <= entryHi ? 1 : 0
+    const inSelect = index >= selectLo && index <= selectHi ? 1 : 0
+    return lerp(inEntry, inSelect, morph)
+  }
+
   const entryAxisAtX = (x) => {
     if (!entryFacing || x <= entryTurnStart) {
       const axisX = entryAxisXAtX(x)
@@ -464,7 +479,7 @@ function buildHelixPrimitives({
     return start + (end - start) * mix
   }
   const centerPhase = phaseRaw(scrollI)
-  const phaseOf = (index) => phaseRaw(index) - centerPhase
+  const phaseOf = (index) => phaseRaw(index) - centerPhase + axialRotation
 
   const nodePoint = (index, sign) => {
     const x = (index - scrollI) * sp
@@ -485,6 +500,8 @@ function buildHelixPrimitives({
     const x = (index - scrollI) * sp
     if (outsideVisibleRange(x)) continue
     const unwind = uOf(index)
+    const presence = transitionPresenceAt(index)
+    if (presence <= 0.004) continue
     const visual = visualAtX(x)
     const axis = axisAtX(x)
     const radius = baseR * (1 + 1.15 * unwind) * visual.radiusScale
@@ -505,7 +522,7 @@ function buildHelixPrimitives({
       && index / RUNG_PER_LEVEL < levelCount
     const selectLevel = rungInLevel === 0 && levelIndex < levelCount
     const levelStrength = lerp(entryLevel ? 1 : 0, selectLevel ? 1 : 0, morph)
-    const baseOpacity = (0.92 - 0.12 * unwind + 0.08 * levelStrength) * visual.opacity
+    const baseOpacity = (0.92 - 0.12 * unwind + 0.08 * levelStrength) * visual.opacity * presence
     const topPoint3d = nodePoint(index, -1)
     const bottomPoint3d = nodePoint(index, 1)
     const topMix = clamp(halfLength / Math.max(1, radius), 0, 1.08)
@@ -560,7 +577,7 @@ function buildHelixPrimitives({
       color: '#bfe0ff',
       glowColor: '#8fc8ff',
       glow: Math.max(2, 9 * glowScale * (0.55 + 0.45 * visual.glow) + visual.blur * 2),
-      alpha: visual.opacity,
+      alpha: visual.opacity * presence,
     })
     primitives.push({
       type: 'node',
@@ -570,7 +587,7 @@ function buildHelixPrimitives({
       color: '#d9c6ff',
       glowColor: '#bfa0ff',
       glow: Math.max(2, 9 * glowScale * (0.55 + 0.45 * visual.glow) + visual.blur * 2),
-      alpha: visual.opacity,
+      alpha: visual.opacity * presence,
     })
   }
 
@@ -582,6 +599,11 @@ function buildHelixPrimitives({
       const x = (index - scrollI) * sp
       if (outsideVisibleRange(x, sp)) continue
       const visual = visualAtX(x)
+      const presence = Math.min(
+        transitionPresenceAt(index),
+        transitionPresenceAt(index + ribbonStep)
+      )
+      if (presence <= 0.004) continue
       const start3d = nodePoint(index, sign)
       const end3d = nodePoint(index + ribbonStep, sign)
       const start = projectPoint(start3d, scene)
@@ -596,7 +618,7 @@ function buildHelixPrimitives({
         color,
         glowColor,
         glow: Math.max(2, 9 * glowScale * (0.55 + 0.45 * visual.glow) + visual.blur * 2),
-        alpha: visual.opacity,
+        alpha: visual.opacity * presence,
         gradient: false,
         highlight: true,
       })
@@ -781,7 +803,7 @@ function drawMrna({
   }
 }
 
-function drawScene(context, props, elapsed, now, translationProgress) {
+function drawScene(context, props, elapsed, now, translationProgress, entryRotation) {
   const {
     levels,
     viewport,
@@ -800,6 +822,8 @@ function drawScene(context, props, elapsed, now, translationProgress) {
     cx,
     bandY,
     entryDuration,
+    extractDuration,
+    extractStartDelta,
     rewindDuration,
   } = props
   const sp = mobile ? 30 : 35
@@ -812,7 +836,12 @@ function drawScene(context, props, elapsed, now, translationProgress) {
     : txScrollEnd
 
   if (phase === 'entry') {
-    drawHelix(context, { ...helixOptions, scrollI: entryScroll, mode: 'entry' }, 1)
+    drawHelix(context, {
+      ...helixOptions,
+      scrollI: entryScroll,
+      mode: 'entry',
+      axialRotation: entryRotation,
+    }, 1)
     return
   }
 
@@ -825,12 +854,16 @@ function drawScene(context, props, elapsed, now, translationProgress) {
       transitionProgress: progress,
       entryScrollI: entryScroll,
       selectScrollI: transitionSelectScroll,
+      axialRotation: lerp(entryRotation, 0, progress),
     }, 1)
     return
   }
 
   if (phase === 'select' || phase === 'extract') {
-    const scroll = baseSelectScroll - (phase === 'select' ? dragDelta / sp : 0)
+    const settlingDelta = phase === 'extract'
+      ? lerp(extractStartDelta, 0, smootherStep(elapsed / Math.max(1, extractDuration)))
+      : dragDelta
+    const scroll = baseSelectScroll - settlingDelta / sp
     drawHelix(context, { ...helixOptions, scrollI: scroll, mode: 'select' }, 1)
     return
   }
@@ -909,7 +942,9 @@ function drawScene(context, props, elapsed, now, translationProgress) {
 }
 
 function shouldAnimate(props, elapsed) {
+  if (props.phase === 'entry') return !props.reducedMotion
   if (props.phase === 'entryToSelect') return elapsed < props.entryDuration + 40
+  if (props.phase === 'extract') return elapsed < props.extractDuration + 40
   if (props.phase === 'transcribe') return elapsed < props.txDuration + 80
   if (props.phase === 'rewind') return elapsed < props.rewindDuration + 40
   if (props.phase === 'question') {
@@ -934,6 +969,8 @@ export default function DnaCanvasStage(props) {
   const phaseStartedAtRef = useRef(0)
   const previousPhaseRef = useRef(null)
   const translationRef = useRef({ from: 0, to: 0, startedAt: 0 })
+  const sceneStartedAtRef = useRef(null)
+  const entryRotationRef = useRef(0)
 
   useEffect(() => {
     if (previousPhaseRef.current !== props.phase) {
@@ -972,7 +1009,8 @@ export default function DnaCanvasStage(props) {
     let animationFrame = null
     let cancelled = false
     let lastPaintAt = 0
-    const frameInterval = 1000 / (props.mobile ? 36 : 50)
+    const targetFps = props.phase === 'entry' ? (props.mobile ? 24 : 30) : (props.mobile ? 36 : 50)
+    const frameInterval = 1000 / targetFps
     const paint = (now) => {
       if (cancelled) return
       if (lastPaintAt && now - lastPaintAt < frameInterval) {
@@ -988,9 +1026,14 @@ export default function DnaCanvasStage(props) {
         translation.to,
         smootherStep(translationElapsed / 600)
       )
+      if (sceneStartedAtRef.current == null) sceneStartedAtRef.current = now
+      if (props.phase === 'entry' && !props.reducedMotion) {
+        const spinElapsed = now - sceneStartedAtRef.current
+        entryRotationRef.current = Math.sin(spinElapsed / ENTRY_SPIN_PERIOD * Math.PI * 2) * ENTRY_SPIN_AMPLITUDE
+      }
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
       context.clearRect(0, 0, props.viewport.w, props.viewport.h)
-      drawScene(context, props, elapsed, now, translationProgress)
+      drawScene(context, props, elapsed, now, translationProgress, entryRotationRef.current)
       const translationAnimating = translationElapsed < 640 && Math.abs(translation.to - translation.from) > 0.001
       if (shouldAnimate(props, elapsed) || translationAnimating) animationFrame = requestAnimationFrame(paint)
     }
@@ -1006,6 +1049,8 @@ export default function DnaCanvasStage(props) {
     props.cx,
     props.dragDelta,
     props.entryDuration,
+    props.extractDuration,
+    props.extractStartDelta,
     props.entryK,
     props.entryTransform,
     props.keepMrnaDocked,
@@ -1013,6 +1058,7 @@ export default function DnaCanvasStage(props) {
     props.mobile,
     props.phase,
     props.qIndex,
+    props.reducedMotion,
     props.rewindDuration,
     props.selectedIndex,
     props.txDuration,

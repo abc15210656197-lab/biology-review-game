@@ -1003,11 +1003,13 @@ export default function DnaReviewGame() {
   const lastTxPaint = useRef(0)
   const drag = useRef({ startX: 0, startY: 0, moved: false })
   const dragDeltaRef = useRef(0)
+  const selectedIndexRef = useRef(0)
   const [phase, setPhase] = useState('entry')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [dragDelta, setDragDelta] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [extracting, setExtracting] = useState(false)
+  const [extractStartDelta, setExtractStartDelta] = useState(0)
   const [txScroll, setTxScroll] = useState(0)
   const [txFade, setTxFade] = useState(false)
   const [txSpan, setTxSpan] = useState(0)
@@ -1126,6 +1128,11 @@ export default function DnaReviewGame() {
     setDragDelta(value)
   }
 
+  function applySelectedIndex(value) {
+    selectedIndexRef.current = value
+    setSelectedIndex(value)
+  }
+
   function enterSelect() {
     if (phase !== 'entry') return
     if (reducedMotion) {
@@ -1164,11 +1171,11 @@ export default function DnaReviewGame() {
     if (bestDistance < nodeGap * 0.62) {
       if (best === selectedIndex) startChapter(best)
       else {
-        setSelectedIndex(best)
+        applySelectedIndex(best)
         setTimer(() => startChapter(best), 70)
       }
     } else {
-      setSelectedIndex(best)
+      applySelectedIndex(best)
     }
   }
 
@@ -1183,7 +1190,7 @@ export default function DnaReviewGame() {
       const nextSelected = wrapLevelIndex(oldSelected + stepDelta, levels.length)
       const resid0 = currentDragDelta + stepDelta * nodeGap
       applyDragDelta(resid0)
-      setSelectedIndex(nextSelected)
+      applySelectedIndex(nextSelected)
       setDragging(false)
       if (Math.abs(resid0) < 0.5) {
         applyDragDelta(0)
@@ -1240,7 +1247,7 @@ export default function DnaReviewGame() {
     const tEnd = span + Math.abs(axRungs) + 2
     const duration = Math.min(4400, 1900 + span * 48)
 
-    setSelectedIndex(sel)
+    applySelectedIndex(sel)
     setTxSpan(span)
     setTxScrollEnd(tEnd)
     setTxDuration(duration)
@@ -1301,7 +1308,17 @@ export default function DnaReviewGame() {
 
     const prepared = prepareLevel(sel)
     if (!prepared.length) return
-    setSelectedIndex(sel)
+    const currentScroll = selectedIndexRef.current * RUNG_PER_LEVEL - dragDeltaRef.current / sp
+    const frozenDelta = (sel * RUNG_PER_LEVEL - currentScroll) * sp
+    rafs.current.forEach((raf) => cancelAnimationFrame(raf))
+    rafs.current = []
+    if (dragFrame.current) cancelAnimationFrame(dragFrame.current)
+    dragFrame.current = null
+    pendingDragDelta.current = 0
+    setDragging(false)
+    setExtractStartDelta(frozenDelta)
+    applyDragDelta(0)
+    applySelectedIndex(sel)
     setExtracting(true)
     setPhase('extract')
     setTimer(() => beginTranscription(sel), reducedMotion ? 0 : EXTRACT_TO_TRANSCRIBE_MS)
@@ -1567,6 +1584,7 @@ export default function DnaReviewGame() {
           phase={phase}
           selectedIndex={selectedIndex}
           dragDelta={dragDelta}
+          extractStartDelta={extractStartDelta}
           txSpan={txSpan}
           txScrollEnd={txScrollEnd}
           txDuration={txDuration}
@@ -1578,7 +1596,9 @@ export default function DnaReviewGame() {
           cx={cx}
           bandY={bandY}
           entryDuration={ENTRY_TO_SELECT_MS}
+          extractDuration={EXTRACT_TO_TRANSCRIBE_MS}
           rewindDuration={REWIND_MS}
+          reducedMotion={reducedMotion}
         />
       ) : (
         <>
