@@ -575,7 +575,7 @@ function buildHelix({ levels, viewport, mobile, scrollI, doUnwind, spinning, ext
         height: 0,
         transformStyle: 'preserve-3d',
         transform: 'rotateX(8deg)',
-        animation: 'dna-spinx 4.2s linear infinite',
+        animation: 'dna-spinx 8s linear infinite',
       }
     : {
         position: 'absolute',

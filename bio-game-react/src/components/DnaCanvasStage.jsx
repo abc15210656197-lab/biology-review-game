@@ -13,7 +13,7 @@ const BASE_COLORS = {
 }
 const RUNG_PER_LEVEL = 6
 const PITCH = 60
-const ENTRY_SPIN_PERIOD = 4200
+const ENTRY_SPIN_PERIOD = 8000
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value))
@@ -1059,7 +1059,7 @@ export default function DnaCanvasStage(props) {
       if (sceneStartedAtRef.current == null) sceneStartedAtRef.current = now
       if (props.phase === 'entry' && !props.reducedMotion) {
         const spinElapsed = now - sceneStartedAtRef.current
-        entryRotationRef.current = spinElapsed / ENTRY_SPIN_PERIOD * 360
+        entryRotationRef.current = -(spinElapsed / ENTRY_SPIN_PERIOD * 360)
       }
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
       context.clearRect(0, 0, props.viewport.w, props.viewport.h)

@@ -193,7 +193,7 @@ button {
 
 @keyframes dna-spinx {
   from { transform: rotateX(8deg); }
-  to { transform: rotateX(368deg); }
+  to { transform: rotateX(-352deg); }
 }
 
 @keyframes fadeUp {
