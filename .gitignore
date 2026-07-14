@@ -12,6 +12,7 @@ bio-game-react/.codex-vite.*.log
 artifacts/
 .tmp-edge-profile*/
 .tmp-edge-cdp/
+bio-game-react/.playwright-cli/
 
 # Packaged deliverables
 *.zip

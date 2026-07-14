@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createApiHandler } from '../app.js'
+import { ApiError } from '../errors.js'
 import { MemoryRepository } from '../testing/memoryRepository.js'
 
 const origin = 'https://biology-review-game.pages.dev'
@@ -18,12 +19,13 @@ const env = {
   OWNER_BOOTSTRAP_TOKEN: 'test-owner-bootstrap-token-32-characters',
 }
 
-function setup() {
+function setup(options = {}) {
   const repository = new MemoryRepository()
   let clock = 1_720_000_000_000
   const handler = createApiHandler({
     repositoryFactory: () => repository,
     now: () => clock,
+    turnstileVerifier: options.turnstileVerifier,
   })
 
   async function api(path, options = {}) {
@@ -54,9 +56,7 @@ function cookieFrom(response) {
 
 const studentRegistration = {
   role: 'student',
-  loginName: 'cell_student',
   nickname: '细胞观察员',
-  realName: '测试学生',
   studentNumber: 'STU-2026-001',
   password: 'correct horse battery staple',
 }
@@ -78,6 +78,9 @@ test('student registration uses HttpOnly cookie and versioned save conflicts', a
   })
   assert.equal(registered.response.status, 201)
   assert.equal(registered.payload.user.role, 'student')
+  assert.equal(registered.payload.user.nickname, studentRegistration.nickname)
+  assert.equal('loginName' in registered.payload.user, false)
+  assert.equal('realName' in registered.payload.user, false)
   assert.match(registered.payload.recoveryCode, /^REC-/)
   assert.equal('token' in registered.payload, false)
   assert.match(registered.response.headers.get('Set-Cookie'), /HttpOnly/)
@@ -119,6 +122,69 @@ test('student registration uses HttpOnly cookie and versioned save conflicts', a
   assert.deepEqual(loaded.payload.data.progress, snapshot.progress)
 })
 
+test('normal login skips Turnstile and repeated failures request a challenge', async () => {
+  let challengeCalls = 0
+  const { api } = setup({
+    turnstileVerifier: async (body) => {
+      challengeCalls += 1
+      if (body.turnstileToken !== 'verified') {
+        throw new ApiError(400, 'turnstile_required', '请完成人机验证。')
+      }
+    },
+  })
+  const registered = await api('/api/v1/auth/register', {
+    method: 'POST',
+    body: { ...studentRegistration, turnstileToken: 'verified' },
+  })
+  assert.equal(registered.response.status, 201)
+
+  const normalLogin = await api('/api/v1/auth/login', {
+    method: 'POST',
+    body: {
+      role: 'student',
+      nickname: studentRegistration.nickname,
+      password: studentRegistration.password,
+    },
+  })
+  assert.equal(normalLogin.response.status, 200)
+  assert.equal(challengeCalls, 1)
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const failed = await api('/api/v1/auth/login', {
+      method: 'POST',
+      body: {
+        role: 'student',
+        nickname: studentRegistration.nickname,
+        password: 'wrong password for this account',
+      },
+    })
+    assert.equal(failed.response.status, 401)
+  }
+
+  const challenge = await api('/api/v1/auth/login', {
+    method: 'POST',
+    body: {
+      role: 'student',
+      nickname: studentRegistration.nickname,
+      password: studentRegistration.password,
+    },
+  })
+  assert.equal(challenge.response.status, 400)
+  assert.equal(challenge.payload.error, 'turnstile_required')
+
+  const verifiedLogin = await api('/api/v1/auth/login', {
+    method: 'POST',
+    body: {
+      role: 'student',
+      nickname: studentRegistration.nickname,
+      password: studentRegistration.password,
+      turnstileToken: 'verified',
+    },
+  })
+  assert.equal(verifiedLogin.response.status, 200)
+  assert.equal(challengeCalls, 3)
+})
+
 test('owner issues role-bound invite and teacher cannot use engineer endpoint', async () => {
   const { api } = setup()
   const owner = await api('/api/v1/bootstrap/owner', {
@@ -146,7 +212,6 @@ test('owner issues role-bound invite and teacher cannot use engineer endpoint', 
     method: 'POST',
     body: {
       role: 'teacher',
-      loginName: 'bio_teacher',
       nickname: '生物老师',
       password: 'teacher password unique to this site',
       inviteCode: issued.payload.invite.code,
@@ -165,7 +230,6 @@ test('owner issues role-bound invite and teacher cannot use engineer endpoint', 
     method: 'POST',
     body: {
       role: 'teacher',
-      loginName: 'second_teacher',
       nickname: '另一位老师',
       password: 'another unique teacher password',
       inviteCode: issued.payload.invite.code,
@@ -186,7 +250,7 @@ test('recovery code revokes old password and is single use', async () => {
   const reset = await api('/api/v1/auth/recovery/reset', {
     method: 'POST',
     body: {
-      loginName: studentRegistration.loginName,
+      nickname: studentRegistration.nickname,
       recoveryCode,
       newPassword: 'a completely new student password',
     },
@@ -197,7 +261,7 @@ test('recovery code revokes old password and is single use', async () => {
     method: 'POST',
     body: {
       role: 'student',
-      loginName: studentRegistration.loginName,
+      nickname: studentRegistration.nickname,
       password: studentRegistration.password,
     },
   })
@@ -207,7 +271,7 @@ test('recovery code revokes old password and is single use', async () => {
     method: 'POST',
     body: {
       role: 'student',
-      loginName: studentRegistration.loginName,
+      nickname: studentRegistration.nickname,
       password: 'a completely new student password',
     },
   })
@@ -216,7 +280,7 @@ test('recovery code revokes old password and is single use', async () => {
   const secondReset = await api('/api/v1/auth/recovery/reset', {
     method: 'POST',
     body: {
-      loginName: studentRegistration.loginName,
+      nickname: studentRegistration.nickname,
       recoveryCode,
       newPassword: 'yet another password for this account',
     },
@@ -269,7 +333,7 @@ test('password change revokes every old session and rejects the previous passwor
     method: 'POST',
     body: {
       role: 'student',
-      loginName: studentRegistration.loginName,
+      nickname: studentRegistration.nickname,
       password: studentRegistration.password,
     },
   })
@@ -279,7 +343,7 @@ test('password change revokes every old session and rejects the previous passwor
     method: 'POST',
     body: {
       role: 'student',
-      loginName: studentRegistration.loginName,
+      nickname: studentRegistration.nickname,
       password: 'new password unique to this biology game',
     },
   })
@@ -310,7 +374,6 @@ test('teacher class ownership blocks horizontal access while students can join b
       method: 'POST',
       body: {
         role: 'teacher',
-        loginName,
         nickname: loginName,
         password: `unique password for ${loginName}`,
         inviteCode: issued.payload.invite.code,
@@ -370,7 +433,8 @@ test('teacher class ownership blocks horizontal access while students can join b
   })
   assert.equal(overview.response.status, 200)
   assert.equal(overview.payload.members.length, 1)
-  assert.equal(overview.payload.members[0].loginName, studentRegistration.loginName)
+  assert.equal(overview.payload.members[0].nickname, studentRegistration.nickname)
+  assert.equal('loginName' in overview.payload.members[0], false)
   assert.equal(overview.payload.assignments.length, 1)
   assert.equal('realName' in overview.payload.members[0], false)
   assert.equal('studentNumber' in overview.payload.members[0], false)
@@ -410,7 +474,8 @@ test('owner can suspend an account without exposing private profile fields', asy
   const users = await api('/api/v1/owner/users', { cookie: ownerCookie })
   assert.equal(users.response.status, 200)
   const managedStudent = users.payload.users.find((item) => item.id === student.payload.user.id)
-  assert.equal(managedStudent.loginName, studentRegistration.loginName)
+  assert.equal(managedStudent.nickname, studentRegistration.nickname)
+  assert.equal('loginName' in managedStudent, false)
   assert.equal('realName' in managedStudent, false)
   assert.equal('studentNumber' in managedStudent, false)
 

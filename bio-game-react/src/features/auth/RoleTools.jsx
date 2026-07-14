@@ -23,6 +23,13 @@ import {
 } from '../../utils/accountApi.js'
 import { useAccount } from './AccountContext.jsx'
 
+const ROLE_LABELS = {
+  student: '学生',
+  teacher: '老师',
+  engineer: '工程师',
+  owner: '系统所有者',
+}
+
 function Section({ title, detail, children }) {
   return (
     <section className="account-role-section">
@@ -322,11 +329,11 @@ function OwnerUserTools({ session, onMessage }) {
   }
 
   return (
-    <Section title="账号状态" detail="姓名、学籍号和密码不会显示在这里">
+    <Section title="账号状态" detail="学籍号和密码不会显示在这里">
       <div className="account-tool-list compact">
         {users.map((user) => (
           <div className="account-tool-row" key={user.id}>
-            <div><strong>{user.nickname}</strong><span>{user.loginName} · {user.role}</span></div>
+            <div><strong>{user.nickname}</strong><span>{ROLE_LABELS[user.role] || user.role}</span></div>
             <button type="button" className="account-compact-button" onClick={() => toggleUser(user)} disabled={user.role === 'owner' || busyId === user.id}>
               {user.role === 'owner' ? '受保护' : user.status === 'active' ? '冻结' : '恢复'}
             </button>

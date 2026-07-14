@@ -80,24 +80,33 @@ export class D1Repository {
   }
 
   async updateProfile(userId, profile, now) {
-    await this.db.prepare(`
-      UPDATE profiles
-      SET nickname = ?2,
-          real_name_cipher = ?3,
-          student_number_cipher = ?4,
-          student_number_hash = ?5,
-          leaderboard_opt_in = ?6,
-          updated_at = ?7
-      WHERE user_id = ?1
-    `).bind(
-      userId,
-      profile.nickname,
-      profile.realNameCipher,
-      profile.studentNumberCipher,
-      profile.studentNumberHash,
-      profile.leaderboardOptIn ? 1 : 0,
-      now
-    ).run()
+    await this.db.batch([
+      this.db.prepare(`
+        UPDATE users
+        SET login_name = ?2,
+            login_name_norm = ?3,
+            updated_at = ?4
+        WHERE id = ?1
+      `).bind(userId, profile.loginName, profile.loginNameNorm, now),
+      this.db.prepare(`
+        UPDATE profiles
+        SET nickname = ?2,
+            real_name_cipher = ?3,
+            student_number_cipher = ?4,
+            student_number_hash = ?5,
+            leaderboard_opt_in = ?6,
+            updated_at = ?7
+        WHERE user_id = ?1
+      `).bind(
+        userId,
+        profile.nickname,
+        profile.realNameCipher,
+        profile.studentNumberCipher,
+        profile.studentNumberHash,
+        profile.leaderboardOptIn ? 1 : 0,
+        now
+      ),
+    ])
   }
 
   async createSession(record) {

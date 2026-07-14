@@ -18,6 +18,7 @@ import {
 } from './security.js'
 import {
   normalizeLoginName,
+  validateAccountNickname,
   validateAccountStatus,
   validateAssignment,
   validateClassInviteRequest,
@@ -27,7 +28,6 @@ import {
   validateLoginName,
   validateNickname,
   validatePassword,
-  validateRealName,
   validateRecoveryCode,
   validateRevision,
   validateRole,
@@ -39,6 +39,8 @@ import {
 const API_PREFIX = '/api/v1'
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const JSON_LIMIT_BYTES = 300000
+const LOGIN_ATTEMPT_LIMIT = 8
+const LOGIN_FREE_ATTEMPTS = 3
 const SESSION_MAX_AGE_SECONDS = {
   student: 7 * 24 * 60 * 60,
   teacher: 12 * 60 * 60,
@@ -198,16 +200,14 @@ async function enforceRateLimit(repository, scope, request, identity, env, now, 
       retryAfterSeconds: Math.max(1, Math.ceil(result.retryAfterMs / 1000)),
     })
   }
-  return key
+  return { key, ...result }
 }
 
 async function publicUser(record, env) {
   return {
     id: record.user_id || record.id,
-    loginName: record.login_name,
     role: record.role,
     nickname: record.nickname,
-    realName: await decryptPrivateText(record.real_name_cipher, env),
     studentNumber: await decryptPrivateText(record.student_number_cipher, env),
     leaderboardOptIn: Boolean(record.leaderboard_opt_in),
   }
@@ -216,7 +216,6 @@ async function publicUser(record, env) {
 function publicManagedUser(record) {
   return {
     id: record.id,
-    loginName: record.login_name,
     nickname: record.nickname,
     role: record.role,
     status: record.status,
@@ -265,7 +264,6 @@ function publicClassOverview(overview) {
     class: publicClass(overview.class),
     members: overview.members.map((member) => ({
       userId: member.user_id,
-      loginName: member.login_name,
       nickname: member.nickname,
       joinedAt: member.joined_at,
     })),
@@ -353,6 +351,7 @@ function isProductionMutationWithoutOrigin(request, env, pathname) {
 export function createApiHandler(options = {}) {
   const repositoryFactory = options.repositoryFactory || ((env) => new D1Repository(env.DB))
   const clock = options.now || nowMs
+  const turnstileVerifier = options.turnstileVerifier || verifyTurnstile
 
   return async function handleApi(request, env = {}) {
     const id = requestId()
@@ -430,19 +429,17 @@ export function createApiHandler(options = {}) {
         assertAuthSecrets(env)
         const body = await readJson(request)
         const role = validateRole(body.role || 'student')
-        const login = validateLoginName(body.loginName)
-        const rateKey = await enforceRateLimit(repository, 'register', request, login.normalized, env, now, {
+        const identity = validateAccountNickname(body.nickname)
+        const { key: rateKey } = await enforceRateLimit(repository, 'register', request, identity.normalized, env, now, {
           windowMs: 60 * 60 * 1000,
           limit: 5,
           blockMs: 60 * 60 * 1000,
         })
-        await verifyTurnstile(body, request, env)
-        const nickname = validateNickname(body.nickname)
+        await turnstileVerifier(body, request, env)
         const password = validatePassword(body.password)
-        const realName = validateRealName(body.realName)
-        const studentNumber = validateStudentNumber(body.studentNumber)
-        if (await repository.findUserByLoginNorm(login.normalized)) {
-          throw new ApiError(409, 'registration_unavailable', '暂时无法完成注册，请更换登录名或稍后再试。')
+        const studentNumber = role === 'student' ? validateStudentNumber(body.studentNumber) : null
+        if (await repository.findUserByLoginNorm(identity.normalized)) {
+          throw new ApiError(409, 'registration_unavailable', '暂时无法完成注册，请更换昵称或稍后再试。')
         }
         if (role === 'teacher' || role === 'engineer') {
           const code = validateInviteCode(body.inviteCode)
@@ -454,11 +451,11 @@ export function createApiHandler(options = {}) {
         const userId = crypto.randomUUID()
         await repository.createUser({
           id: userId,
-          loginName: login.display,
-          loginNameNorm: login.normalized,
+          loginName: identity.display,
+          loginNameNorm: identity.normalized,
           role,
-          nickname,
-          realNameCipher: await encryptPrivateText(realName, env),
+          nickname: identity.display,
+          realNameCipher: null,
           studentNumberCipher: await encryptPrivateText(studentNumber, env),
           studentNumberHash: await privateLookupHash(studentNumber, env),
           credential: await hashPassword(password, env),
@@ -467,7 +464,7 @@ export function createApiHandler(options = {}) {
         })
         await repository.clearRateLimit(rateKey)
         const session = await createSession(repository, { id: userId, role }, env, now)
-        const userRecord = await repository.findUserByLoginNorm(login.normalized)
+        const userRecord = await repository.findUserByLoginNorm(identity.normalized)
         await audit(repository, id, now, { actorUserId: userId, action: 'auth.register', targetType: 'user', targetId: userId, metadata: { role } })
         return response(request, env, id, {
           ok: true,
@@ -481,22 +478,23 @@ export function createApiHandler(options = {}) {
       if (request.method === 'POST' && pathname === `${API_PREFIX}/auth/login`) {
         assertAuthSecrets(env)
         const body = await readJson(request)
-        const loginNameNorm = normalizeLoginName(body.loginName)
+        const loginNameNorm = normalizeLoginName(body.nickname ?? body.loginName)
         const expectedRole = validateRole(body.role || 'student')
-        const rateKey = await enforceRateLimit(repository, 'login', request, loginNameNorm, env, now, {
+        const loginRate = await enforceRateLimit(repository, 'login', request, loginNameNorm, env, now, {
           windowMs: 15 * 60 * 1000,
-          limit: 8,
+          limit: LOGIN_ATTEMPT_LIMIT,
           blockMs: 15 * 60 * 1000,
         })
-        await verifyTurnstile(body, request, env)
+        const attemptsUsed = LOGIN_ATTEMPT_LIMIT - loginRate.remaining
+        if (attemptsUsed > LOGIN_FREE_ATTEMPTS) await turnstileVerifier(body, request, env)
         const user = await repository.findUserByLoginNorm(loginNameNorm)
         const passwordOk = user ? await verifyPassword(String(body.password || ''), user, env) : false
         const roleMatches = user?.role === expectedRole || (expectedRole === 'engineer' && user?.role === 'owner')
         if (!user || !passwordOk || user.status !== 'active' || !roleMatches) {
           await audit(repository, id, now, { action: 'auth.login', outcome: 'denied', metadata: { role: expectedRole } })
-          throw new ApiError(401, 'login_failed', '登录名、密码或账号类型不正确。')
+          throw new ApiError(401, 'login_failed', '昵称、密码或账号类型不正确。')
         }
-        await repository.clearRateLimit(rateKey)
+        await repository.clearRateLimit(loginRate.key)
         await repository.updateLastLogin(user.id, now)
         const session = await createSession(repository, user, env, now)
         await audit(repository, id, now, { actorUserId: user.id, action: 'auth.login', targetType: 'user', targetId: user.id })
@@ -511,13 +509,13 @@ export function createApiHandler(options = {}) {
       if (request.method === 'POST' && pathname === `${API_PREFIX}/auth/recovery/reset`) {
         assertAuthSecrets(env)
         const body = await readJson(request)
-        const loginNameNorm = normalizeLoginName(body.loginName)
+        const loginNameNorm = normalizeLoginName(body.nickname ?? body.loginName)
         await enforceRateLimit(repository, 'recovery', request, loginNameNorm, env, now, {
           windowMs: 60 * 60 * 1000,
           limit: 3,
           blockMs: 60 * 60 * 1000,
         })
-        await verifyTurnstile(body, request, env)
+        await turnstileVerifier(body, request, env)
         const code = validateRecoveryCode(body.recoveryCode)
         const newPassword = validatePassword(body.newPassword)
         const codeHash = await recoveryCodeHash(code, env)
@@ -567,7 +565,7 @@ export function createApiHandler(options = {}) {
         const body = await readJson(request)
         const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : ''
         const newPassword = validatePassword(body.newPassword)
-        const rateKey = await enforceRateLimit(
+        const { key: rateKey } = await enforceRateLimit(
           repository,
           'password-change',
           request,
@@ -618,18 +616,25 @@ export function createApiHandler(options = {}) {
         const auth = await getAuth(request, repository, env, now)
         requireCsrf(request, auth)
         const body = await readJson(request)
-        const nickname = validateNickname(body.nickname)
-        const realName = validateRealName(body.realName)
-        const studentNumber = validateStudentNumber(body.studentNumber)
+        const identity = validateAccountNickname(body.nickname)
+        const conflictingUser = await repository.findUserByLoginNorm(identity.normalized)
+        if (conflictingUser && conflictingUser.id !== auth.session.user_id) {
+          throw new ApiError(409, 'nickname_unavailable', '这个昵称暂时不能使用。')
+        }
+        const studentNumber = auth.session.role === 'student'
+          ? validateStudentNumber(body.studentNumber)
+          : null
         const leaderboardOptIn = body.leaderboardOptIn === true
         await repository.updateProfile(auth.session.user_id, {
-          nickname,
-          realNameCipher: await encryptPrivateText(realName, env),
+          loginName: identity.display,
+          loginNameNorm: identity.normalized,
+          nickname: identity.display,
+          realNameCipher: null,
           studentNumberCipher: await encryptPrivateText(studentNumber, env),
           studentNumberHash: await privateLookupHash(studentNumber, env),
           leaderboardOptIn,
         }, now)
-        const updated = await repository.findUserByLoginNorm(normalizeLoginName(auth.session.login_name))
+        const updated = await repository.findUserByLoginNorm(identity.normalized)
         await audit(repository, id, now, { actorUserId: auth.session.user_id, action: 'profile.update', targetType: 'user', targetId: auth.session.user_id })
         return response(request, env, id, { ok: true, user: await publicUser(updated, env) })
       }

@@ -31,6 +31,14 @@ export function validateLoginName(value) {
   return { display, normalized: normalizeLoginName(display) }
 }
 
+export function validateAccountNickname(value) {
+  const display = validateDisplayText(value, '昵称', 2, 20)
+  if (!LOGIN_PATTERN.test(display)) {
+    throw new ApiError(400, 'invalid_input', '昵称只能使用中文、字母、数字、下划线或短横线。')
+  }
+  return { display, normalized: normalizeLoginName(display) }
+}
+
 export function validateNickname(value) {
   return validateDisplayText(value, '昵称', 1, 20)
 }

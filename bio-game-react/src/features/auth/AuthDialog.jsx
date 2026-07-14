@@ -39,15 +39,15 @@ export default function AuthDialog({ open, onClose }) {
   const account = useAccount()
   const [role, setRole] = useState('student')
   const [mode, setMode] = useState('login')
-  const [loginName, setLoginName] = useState('')
   const [nickname, setNickname] = useState('')
-  const [realName, setRealName] = useState('')
   const [studentNumber, setStudentNumber] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [inviteCode, setInviteCode] = useState('')
   const [recoveryCodeInput, setRecoveryCodeInput] = useState('')
   const [turnstileToken, setTurnstileToken] = useState('')
+  const [loginChallengeRequired, setLoginChallengeRequired] = useState(false)
+  const [challengeNonce, setChallengeNonce] = useState(0)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmDownload, setConfirmDownload] = useState(false)
@@ -66,6 +66,9 @@ export default function AuthDialog({ open, onClose }) {
     setMessage('')
     setConfirmDownload(false)
     setIssuedInvite(null)
+    setTurnstileToken('')
+    setLoginChallengeRequired(false)
+    setChallengeNonce((value) => value + 1)
   }, [open, mode, role])
 
   if (!open) return null
@@ -78,7 +81,7 @@ export default function AuthDialog({ open, onClose }) {
       if (mode === 'recovery') {
         if (password !== confirmPassword) throw new Error('两次输入的新密码不一致。')
         const result = await account.resetPassword({
-          loginName,
+          nickname,
           recoveryCode: recoveryCodeInput,
           newPassword: password,
           turnstileToken,
@@ -94,9 +97,7 @@ export default function AuthDialog({ open, onClose }) {
         if (password !== confirmPassword) throw new Error('两次输入的密码不一致。')
         await account.register({
           role,
-          loginName,
           nickname,
-          realName: realName || undefined,
           studentNumber: role === 'student' && studentNumber ? studentNumber : undefined,
           password,
           inviteCode: role === 'student' ? undefined : inviteCode,
@@ -104,13 +105,24 @@ export default function AuthDialog({ open, onClose }) {
         })
         setMessage('注册并登录成功。请先保存下方账号恢复码。')
       } else {
-        await account.login({ role, loginName, password, turnstileToken })
+        await account.login({ role, nickname, password, turnstileToken })
+        setLoginChallengeRequired(false)
         setMessage('登录成功。本机进度没有被自动覆盖。')
       }
       setPassword('')
       setConfirmPassword('')
     } catch (error) {
-      setMessage(error.message || '操作没有完成，请稍后重试。')
+      const challengeRequested = mode === 'login' && error.code === 'turnstile_required'
+      if (challengeRequested) {
+        setLoginChallengeRequired(true)
+        setMessage('登录尝试较多，请完成安全验证后重试。')
+      } else {
+        setMessage(error.message || '操作没有完成，请稍后重试。')
+      }
+      if (mode !== 'login' || loginChallengeRequired || challengeRequested) {
+        setTurnstileToken('')
+        setChallengeNonce((value) => value + 1)
+      }
     } finally {
       setBusy(false)
     }
@@ -170,6 +182,7 @@ export default function AuthDialog({ open, onClose }) {
     }
   }
 
+  const challengeRequired = mode !== 'login' || loginChallengeRequired
   const body = (
     <div className="account-modal-layer" role="presentation">
       <button type="button" className="account-modal-backdrop" aria-label="关闭登录选项" onClick={onClose} />
@@ -190,7 +203,7 @@ export default function AuthDialog({ open, onClose }) {
               <span className="account-role-mark"><ShieldCheck size={22} /></span>
               <div>
                 <strong>{account.session.user.nickname}</strong>
-                <span>{ROLE_LABELS[account.session.user.role]} · {account.session.user.loginName}</span>
+                <span>{ROLE_LABELS[account.session.user.role]}</span>
               </div>
             </div>
 
@@ -268,23 +281,15 @@ export default function AuthDialog({ open, onClose }) {
 
             <form className="account-form-modern" onSubmit={handleSubmit}>
               <label>
-                <span>登录名</span>
-                <input value={loginName} onChange={(event) => setLoginName(event.target.value)} autoComplete="username" maxLength={24} required />
+                <span>昵称</span>
+                <input value={nickname} onChange={(event) => setNickname(event.target.value)} autoComplete={mode === 'register' ? 'nickname' : 'username'} minLength={2} maxLength={20} required />
               </label>
 
               {mode === 'register' ? (
                 <>
-                  <label>
-                    <span>昵称</span>
-                    <input value={nickname} onChange={(event) => setNickname(event.target.value)} autoComplete="nickname" maxLength={20} required />
-                  </label>
-                  <label>
-                    <span>姓名 <small>选填</small></span>
-                    <input value={realName} onChange={(event) => setRealName(event.target.value)} autoComplete="name" maxLength={30} />
-                  </label>
                   {role === 'student' ? (
                     <label>
-                      <span>学籍号 <small>选填，用于辅助账号找回</small></span>
+                      <span>学籍号 <small>选填，用于人工辅助找回</small></span>
                       <input value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} maxLength={40} />
                     </label>
                   ) : (
@@ -319,13 +324,15 @@ export default function AuthDialog({ open, onClose }) {
                 <p className="account-password-notice">不要使用你在微信、QQ、邮箱或其他账号中用过的密码。重复使用密码可能危及你的其他账号。</p>
               ) : null}
 
-              <TurnstileWidget onToken={setTurnstileToken} />
+              {challengeRequired ? (
+                <TurnstileWidget key={`${mode}-${role}-${challengeNonce}`} onToken={setTurnstileToken} />
+              ) : null}
 
               {!account.backendAvailable && account.ready ? <p className="account-warning">账号后端尚未连接，访客模式不受影响。</p> : null}
               {message ? <p className="account-status" aria-live="polite">{message}</p> : null}
 
-              <button type="submit" className="account-submit" disabled={busy || !turnstileToken}>
-                {!turnstileToken ? '正在准备安全验证…' : mode === 'recovery' ? <><KeyRound size={18} /> 重设密码</> : mode === 'register' ? <><ShieldCheck size={18} /> 注册并登录</> : <><LogIn size={18} /> 登录</>}
+              <button type="submit" className="account-submit" disabled={busy || (challengeRequired && !turnstileToken)}>
+                {challengeRequired && !turnstileToken ? '正在准备安全验证…' : mode === 'recovery' ? <><KeyRound size={18} /> 重设密码</> : mode === 'register' ? <><ShieldCheck size={18} /> 注册并登录</> : <><LogIn size={18} /> 登录</>}
               </button>
 
               <button type="button" className="account-text-button" onClick={() => setMode(mode === 'recovery' ? 'login' : 'recovery')}>

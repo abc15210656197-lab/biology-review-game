@@ -65,12 +65,18 @@ export class MemoryRepository {
   async updateProfile(userId, profile, now) {
     const user = this.users.get(userId)
     if (!user) return
+    const conflictingId = this.loginIndex.get(profile.loginNameNorm)
+    if (conflictingId && conflictingId !== userId) throw new Error('UNIQUE constraint failed')
+    this.loginIndex.delete(user.login_name_norm)
+    user.login_name = profile.loginName
+    user.login_name_norm = profile.loginNameNorm
     user.nickname = profile.nickname
     user.real_name_cipher = profile.realNameCipher
     user.student_number_cipher = profile.studentNumberCipher
     user.student_number_hash = profile.studentNumberHash
     user.leaderboard_opt_in = profile.leaderboardOptIn ? 1 : 0
     user.updated_at = now
+    this.loginIndex.set(profile.loginNameNorm, userId)
   }
 
   async createSession(record) {

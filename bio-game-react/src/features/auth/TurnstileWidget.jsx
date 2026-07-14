@@ -27,7 +27,8 @@ function ensureScript() {
 export default function TurnstileWidget({ onToken }) {
   const containerRef = useRef(null)
   const widgetRef = useRef(null)
-  const siteKey = import.meta.env.DEV
+  const localHostname = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
+  const siteKey = import.meta.env.DEV || localHostname
     ? TEST_SITE_KEY
     : (import.meta.env.VITE_TURNSTILE_SITE_KEY || DEFAULT_SITE_KEY)
 
