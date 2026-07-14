@@ -3,13 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "生命闯关 · 高中生物基础知识闯关小游戏（React + Vite + CloudBase 账号云存档）",
+  "description": "生命闯关 · 高中生物基础知识闯关小游戏（React + Vite + Cloudflare Pages Functions + D1）",
   "scripts": {
     "dev": "vite --host",
     "export:questions": "node scripts/export-question-bank.mjs",
     "check:questions": "node scripts/export-question-bank.mjs --check",
+    "test:backend": "node --test server/tests/*.test.mjs",
+    "check:backend": "node --check server/app.js && node --check server/d1Repository.js && npm run test:backend",
+    "check:secrets": "node scripts/check-no-secrets.mjs",
     "build": "vite build",
     "build:sites": "vite build --config vite.sites.config.js && node scripts/prepare-sites-output.mjs",
+    "cf:dev": "npm run build && wrangler pages dev dist",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -20,6 +24,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
-    "vite": "^6.0.7"
+    "vite": "^6.0.7",
+    "wrangler": "^4.110.0"
   }
 }

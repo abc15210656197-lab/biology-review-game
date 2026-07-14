@@ -1,8 +1,6 @@
-name: Deploy CloudBase
+name: Historical manual CloudBase deploy
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:

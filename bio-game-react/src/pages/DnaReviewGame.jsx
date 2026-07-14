@@ -6,6 +6,8 @@ import { evaluateAchievements } from '../utils/achievements.js'
 import { getTitle, studyAdvice, toScore } from '../utils/score.js'
 import { getMrnaRopeLift, MRNA_LIFT_DURATION } from '../utils/mrnaMotion.js'
 import DnaCanvasStage, { getEntryTransform } from '../components/DnaCanvasStage.jsx'
+import AuthDialog from '../features/auth/AuthDialog.jsx'
+import { useAccount } from '../features/auth/AccountContext.jsx'
 
 const BASES = ['A', 'T', 'C', 'G']
 const SEQ = ['A', 'C', 'T', 'G', 'A', 'T', 'C', 'G', 'T', 'A']
@@ -1028,6 +1030,7 @@ function QuizOptions({ question, chosen, answered, onChoose, mobile }) {
 
 export default function DnaReviewGame() {
   const viewport = useViewport()
+  const account = useAccount()
   const levels = useMemo(() => levelDeck(), [])
   const timers = useRef([])
   const rafs = useRef([])
@@ -1064,6 +1067,7 @@ export default function DnaReviewGame() {
   const [questionStageLeaving, setQuestionStageLeaving] = useState(false)
   const [resultLeaving, setResultLeaving] = useState(false)
   const [showWrongReview, setShowWrongReview] = useState(false)
+  const [authOpen, setAuthOpen] = useState(false)
 
   const mobile = viewport.w < 860
   const sp = mobile ? 30 : 35
@@ -1410,6 +1414,7 @@ export default function DnaReviewGame() {
       totalCorrect: (oldProgress.totalCorrect || 0) + scoreValue,
     })
     unlockAchievements(evaluateAchievements({ justFinishedQuiz: true, maxCombo: maxComboValue }))
+    account.syncAfterGame()
     setResultLeaving(false)
     setPhase('result')
   }
@@ -1494,6 +1499,11 @@ export default function DnaReviewGame() {
       <div style={{ position: 'absolute', width: '62vmax', height: '62vmax', left: '-12vmax', top: '-22vmax', borderRadius: '50%', background: 'radial-gradient(circle, rgba(62,168,255,.13), transparent 64%)', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', width: '56vmax', height: '56vmax', right: '-16vmax', bottom: '-20vmax', borderRadius: '50%', background: 'radial-gradient(circle, rgba(47,227,154,.09), transparent 64%)', pointerEvents: 'none' }} />
 
+      <button type="button" className="dna-account-dock" onClick={() => setAuthOpen(true)}>
+        <span className={account.session ? 'online' : ''} />
+        {account.session ? account.session.user.nickname : '登录选项'}
+      </button>
+
       <DnaCanvasStage
         levels={levels}
         viewport={viewport}
@@ -1526,6 +1536,7 @@ export default function DnaReviewGame() {
             <button type="button" className="dna-glass-btn" onClick={enterSelect} disabled={phase !== 'entry'} style={glassBtn('#3ea8ff', { fontSize: '17px' })}>
               进入解旋 <span style={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', opacity: 0.8 }}>↘</span>
             </button>
+            <div className="dna-guest-label">（访客模式）</div>
           </div>
         </section>
       ) : null}
@@ -1700,6 +1711,7 @@ export default function DnaReviewGame() {
           )}
         </section>
       ) : null}
+      <AuthDialog open={authOpen} onClose={() => setAuthOpen(false)} />
     </main>
   )
 }
