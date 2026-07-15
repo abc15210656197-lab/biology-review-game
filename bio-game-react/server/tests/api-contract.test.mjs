@@ -162,7 +162,7 @@ test('account entry never depends on Turnstile and repeated failures are rate li
   assert.equal(blocked.payload.error, 'too_many_requests')
 })
 
-test('owner issues role-bound invite and teacher cannot use engineer endpoint', async () => {
+test('shared privileged invite registers both roles while permissions remain isolated', async () => {
   const { api } = setup()
   const owner = await api('/api/v1/bootstrap/owner', {
     method: 'POST',
@@ -182,8 +182,9 @@ test('owner issues role-bound invite and teacher cannot use engineer endpoint', 
     csrf: owner.payload.csrfToken,
     body: { role: 'teacher', expiresInHours: 24, maxUses: 1 },
   })
-  assert.equal(issued.response.status, 201)
-  assert.match(issued.payload.invite.code, /^TCH-/)
+  assert.equal(issued.response.status, 200)
+  assert.equal(issued.payload.invite.code, '123456')
+  assert.equal(issued.payload.invite.shared, true)
 
   const teacher = await api('/api/v1/auth/register', {
     method: 'POST',
@@ -191,7 +192,7 @@ test('owner issues role-bound invite and teacher cannot use engineer endpoint', 
       role: 'teacher',
       nickname: '生物老师',
       password: '2',
-      inviteCode: issued.payload.invite.code,
+      inviteCode: '123456',
     },
   })
   assert.equal(teacher.response.status, 201)
@@ -209,11 +210,35 @@ test('owner issues role-bound invite and teacher cannot use engineer endpoint', 
       role: 'teacher',
       nickname: '另一位老师',
       password: 'another unique teacher password',
-      inviteCode: issued.payload.invite.code,
+      inviteCode: '123456',
     },
   })
-  assert.equal(reused.response.status, 403)
-  assert.equal(reused.payload.error, 'invite_invalid')
+  assert.equal(reused.response.status, 201)
+
+  const invalidEngineer = await api('/api/v1/auth/register', {
+    method: 'POST',
+    body: {
+      role: 'engineer',
+      nickname: '错误邀请码工程师',
+      password: '3',
+      inviteCode: '654321',
+    },
+  })
+  assert.equal(invalidEngineer.response.status, 403)
+  assert.equal(invalidEngineer.payload.error, 'invite_invalid')
+
+  const engineer = await api('/api/v1/auth/register', {
+    method: 'POST',
+    body: {
+      role: 'engineer',
+      nickname: '系统工程师',
+      password: '4',
+      inviteCode: '123456',
+    },
+  })
+  assert.equal(engineer.response.status, 201)
+  const engineerHealth = await api('/api/v1/engineer/health', { cookie: cookieFrom(engineer.response) })
+  assert.equal(engineerHealth.response.status, 200)
 })
 
 test('recovery code revokes old password and is single use', async () => {
@@ -329,31 +354,15 @@ test('password change revokes every old session and rejects the previous passwor
 
 test('teacher class ownership blocks horizontal access while students can join by invite', async () => {
   const { api } = setup()
-  const owner = await api('/api/v1/bootstrap/owner', {
-    method: 'POST',
-    headers: { 'X-Bootstrap-Token': env.OWNER_BOOTSTRAP_TOKEN },
-    body: {
-      loginName: 'class_owner',
-      nickname: 'System Owner',
-      password: 'owner password only for class tests',
-    },
-  })
-  const ownerCookie = cookieFrom(owner.response)
 
   async function registerTeacher(loginName) {
-    const issued = await api('/api/v1/owner/invites', {
-      method: 'POST',
-      cookie: ownerCookie,
-      csrf: owner.payload.csrfToken,
-      body: { role: 'teacher', expiresInHours: 24, maxUses: 1 },
-    })
     const teacher = await api('/api/v1/auth/register', {
       method: 'POST',
       body: {
         role: 'teacher',
         nickname: loginName,
         password: `unique password for ${loginName}`,
-        inviteCode: issued.payload.invite.code,
+        inviteCode: '123456',
       },
     })
     return { ...teacher, cookie: cookieFrom(teacher.response) }

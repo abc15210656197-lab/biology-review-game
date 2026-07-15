@@ -80,6 +80,14 @@ export function validateInviteCode(value) {
   return code
 }
 
+export function validatePrivilegedInviteCode(value) {
+  const code = cleanText(value)
+  if (code.length !== 6) {
+    throw new ApiError(403, 'invite_invalid', '邀请码不正确。')
+  }
+  return code
+}
+
 export function validateRecoveryCode(value) {
   const code = cleanText(value).toLocaleUpperCase('zh-CN')
   if (code.length < 20 || code.length > 100) {

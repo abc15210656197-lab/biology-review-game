@@ -29,6 +29,7 @@ import {
   validateLoginName,
   validateNickname,
   validatePassword,
+  validatePrivilegedInviteCode,
   validateRecoveryCode,
   validateRevision,
   validateRole,
@@ -41,6 +42,7 @@ const API_PREFIX = '/api/v1'
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const JSON_LIMIT_BYTES = 300000
 const LOGIN_ATTEMPT_LIMIT = 8
+const PRIVILEGED_INVITE_CODE = '123456'
 const SESSION_MAX_AGE_SECONDS = {
   student: 7 * 24 * 60 * 60,
   teacher: 12 * 60 * 60,
@@ -438,9 +440,8 @@ export function createApiHandler(options = {}) {
           throw new ApiError(409, 'registration_unavailable', '暂时无法完成注册，请更换昵称或稍后再试。')
         }
         if (role === 'teacher' || role === 'engineer') {
-          const code = validateInviteCode(body.inviteCode)
-          const consumed = await repository.consumeInvite(await inviteCodeHash(code, env), role, now)
-          assert(consumed, 403, 'invite_invalid', '邀请码无效或已过期。')
+          const code = validatePrivilegedInviteCode(body.inviteCode)
+          assert(safeEqualText(code, PRIVILEGED_INVITE_CODE), 403, 'invite_invalid', '邀请码不正确。')
         }
 
         const recoveryCode = randomReadableCode('REC', 5, 4)
@@ -679,29 +680,25 @@ export function createApiHandler(options = {}) {
         requireRole(auth, 'owner')
         const body = await readJson(request)
         const invite = validateInviteRequest(body)
-        const prefix = invite.role === 'teacher' ? 'TCH' : 'ENG'
-        const code = randomReadableCode(prefix, 4, 4)
-        const record = {
-          id: crypto.randomUUID(),
-          codeHash: await inviteCodeHash(code, env),
-          role: invite.role,
-          createdBy: auth.session.user_id,
-          createdAt: now,
-          expiresAt: now + invite.expiresInHours * 60 * 60 * 1000,
-          maxUses: invite.maxUses,
-        }
-        await repository.createInvite(record)
-        await audit(repository, id, now, { actorUserId: auth.session.user_id, action: 'invite.create', targetType: 'invite', targetId: record.id, metadata: { role: invite.role, maxUses: invite.maxUses } })
+        const policyId = `shared-${invite.role}-registration-code`
+        await audit(repository, id, now, {
+          actorUserId: auth.session.user_id,
+          action: 'invite.shared.view',
+          targetType: 'invite_policy',
+          targetId: policyId,
+          metadata: { role: invite.role },
+        })
         return response(request, env, id, {
           ok: true,
           invite: {
-            id: record.id,
-            code,
-            role: record.role,
-            expiresAt: record.expiresAt,
-            maxUses: record.maxUses,
+            id: policyId,
+            code: PRIVILEGED_INVITE_CODE,
+            role: invite.role,
+            expiresAt: null,
+            maxUses: null,
+            shared: true,
           },
-        }, 201)
+        })
       }
 
       if (request.method === 'GET' && pathname === `${API_PREFIX}/owner/invites`) {

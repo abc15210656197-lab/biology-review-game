@@ -140,11 +140,11 @@ export default function AuthDialog({ open, onClose }) {
     finally { setBusy(false) }
   }
 
-  async function handleIssueInvite(inviteRole) {
+  async function handleRevealInvite() {
     setBusy(true)
     setMessage('')
     try {
-      const result = await account.issueInvite(inviteRole)
+      const result = await account.issueInvite('teacher')
       setIssuedInvite(result?.invite || null)
     } catch (error) {
       setMessage(error.message)
@@ -226,17 +226,16 @@ export default function AuthDialog({ open, onClose }) {
             {account.session.user.role === 'owner' ? (
               <div className="account-owner-tools">
                 <div>
-                  <span>特权账号邀请</span>
-                  <p>邀请码只显示一次，72 小时内可使用一次。</p>
+                  <span>特权账号通用邀请码</span>
+                  <p>老师和工程师注册使用同一个固定代码，可重复使用。</p>
                 </div>
                 <div className="account-command-row">
-                  <button type="button" className="account-command" onClick={() => handleIssueInvite('teacher')} disabled={busy}>生成老师邀请码</button>
-                  <button type="button" className="account-command" onClick={() => handleIssueInvite('engineer')} disabled={busy}>生成工程师邀请码</button>
+                  <button type="button" className="account-command" onClick={handleRevealInvite} disabled={busy}>查看通用邀请码</button>
                 </div>
                 {issuedInvite ? (
                   <div className="account-recovery-code">
                     <div>
-                      <span>{ROLE_LABELS[issuedInvite.role]}邀请码</span>
+                      <span>老师 / 工程师通用邀请码</span>
                       <code>{issuedInvite.code}</code>
                     </div>
                     <button type="button" className="account-icon-button" onClick={() => copyText(issuedInvite.code)} aria-label="复制邀请码"><Copy size={18} /></button>
@@ -283,8 +282,8 @@ export default function AuthDialog({ open, onClose }) {
                     </label>
                   ) : (
                     <label>
-                      <span>{role === 'teacher' ? '老师' : '工程师'}邀请码</span>
-                      <input value={inviteCode} onChange={(event) => setInviteCode(event.target.value)} autoComplete="one-time-code" required />
+                      <span>老师 / 工程师通用邀请码</span>
+                      <input value={inviteCode} onChange={(event) => setInviteCode(event.target.value)} autoComplete="off" inputMode="numeric" maxLength={6} required />
                     </label>
                   )}
                 </>
