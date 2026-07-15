@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createApiHandler } from '../app.js'
-import { ApiError } from '../errors.js'
 import { MemoryRepository } from '../testing/memoryRepository.js'
 
 const origin = 'https://biology-review-game.pages.dev'
@@ -19,13 +18,12 @@ const env = {
   OWNER_BOOTSTRAP_TOKEN: 'test-owner-bootstrap-token-32-characters',
 }
 
-function setup(options = {}) {
+function setup() {
   const repository = new MemoryRepository()
   let clock = 1_720_000_000_000
   const handler = createApiHandler({
     repositoryFactory: () => repository,
     now: () => clock,
-    turnstileVerifier: options.turnstileVerifier,
   })
 
   async function api(path, options = {}) {
@@ -122,19 +120,11 @@ test('student registration uses HttpOnly cookie and versioned save conflicts', a
   assert.deepEqual(loaded.payload.data.progress, snapshot.progress)
 })
 
-test('normal login skips Turnstile and repeated failures request a challenge', async () => {
-  let challengeCalls = 0
-  const { api } = setup({
-    turnstileVerifier: async (body) => {
-      challengeCalls += 1
-      if (body.turnstileToken !== 'verified') {
-        throw new ApiError(400, 'turnstile_required', '请完成人机验证。')
-      }
-    },
-  })
+test('account entry never depends on Turnstile and repeated failures are rate limited', async () => {
+  const { api } = setup()
   const registered = await api('/api/v1/auth/register', {
     method: 'POST',
-    body: { ...studentRegistration, turnstileToken: 'verified' },
+    body: studentRegistration,
   })
   assert.equal(registered.response.status, 201)
 
@@ -147,9 +137,8 @@ test('normal login skips Turnstile and repeated failures request a challenge', a
     },
   })
   assert.equal(normalLogin.response.status, 200)
-  assert.equal(challengeCalls, 1)
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
     const failed = await api('/api/v1/auth/login', {
       method: 'POST',
       body: {
@@ -161,7 +150,7 @@ test('normal login skips Turnstile and repeated failures request a challenge', a
     assert.equal(failed.response.status, 401)
   }
 
-  const challenge = await api('/api/v1/auth/login', {
+  const blocked = await api('/api/v1/auth/login', {
     method: 'POST',
     body: {
       role: 'student',
@@ -169,20 +158,8 @@ test('normal login skips Turnstile and repeated failures request a challenge', a
       password: studentRegistration.password,
     },
   })
-  assert.equal(challenge.response.status, 400)
-  assert.equal(challenge.payload.error, 'turnstile_required')
-
-  const verifiedLogin = await api('/api/v1/auth/login', {
-    method: 'POST',
-    body: {
-      role: 'student',
-      nickname: studentRegistration.nickname,
-      password: studentRegistration.password,
-      turnstileToken: 'verified',
-    },
-  })
-  assert.equal(verifiedLogin.response.status, 200)
-  assert.equal(challengeCalls, 3)
+  assert.equal(blocked.response.status, 429)
+  assert.equal(blocked.payload.error, 'too_many_requests')
 })
 
 test('owner issues role-bound invite and teacher cannot use engineer endpoint', async () => {

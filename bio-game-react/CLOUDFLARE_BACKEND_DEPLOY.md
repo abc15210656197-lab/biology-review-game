@@ -6,16 +6,16 @@
 - Pages 项目：`biology-review-game`
 - 生产 D1：`biology-review-game-prod`（`814cc5d7-a6c7-4eb0-ab09-7078d77e33cc`）
 - 预览 D1：`biology-review-game-preview`（`75a1e803-3cc4-48b5-a615-d61db7e7500e`）
-- Turnstile：`biology-review-game-login`
+- 历史 Turnstile 资源：`biology-review-game-login`（当前账号流程不再引用，暂不删除）
 - 代码来源：GitHub 私有仓库 `main` 分支；Cloudflare Pages 在推送后自动构建发布。
 
-D1 标识和 Turnstile 站点密钥是公开配置，不是密码。真正的密钥只保存在 Cloudflare Secrets 和未提交的 `.dev.vars` 中。
+D1 标识是公开配置，不是密码。真正的密钥只保存在 Cloudflare Secrets 和未提交的 `.dev.vars` 中。
 
 ## 已上线功能
 
 - 访客模式不登录也能完整游戏，本机存档继续保留。
 - 学生使用唯一昵称注册和登录，可选填仅用于人工辅助找回的学籍号，并支持恢复码找回、云存档和入班；不采集姓名。
-- 普通登录不加载 Turnstile；注册、恢复码找回和连续失败后的异常登录才要求人机验证。
+- 登录、注册和恢复码找回均不加载 Turnstile；后端分别按 IP 与昵称哈希限流，登录成功后清除该昵称的失败计数。
 - 老师/工程师使用 owner 签发的一次性邀请码注册。
 - 老师建班、发班级邀请码、布置关卡任务、查看最小化班级汇总。
 - 工程师查看无个人资料的系统健康汇总。
@@ -45,7 +45,7 @@ npx.cmd wrangler d1 migrations apply DB --local
 npm.cmd run cf:dev
 ```
 
-本地界面测试应使用 Cloudflare 官方 Turnstile 测试站点密钥；正式构建不得写入测试密钥。
+本地账号测试不需要 Turnstile 站点密钥；旧组件和历史资源没有活动引用。
 
 ## 数据库迁移
 
@@ -75,7 +75,8 @@ Cloudflare 项目需要以下 Secrets，值不得写入文档、GitHub Actions �
 - `PII_ENCRYPTION_KEY`
 - `PII_HMAC_SECRET`
 - `RATE_LIMIT_SECRET`
-- `TURNSTILE_SECRET_KEY`
+
+旧 `TURNSTILE_SECRET_KEY` 即使仍存在于 Cloudflare Secrets 中也不会被当前代码读取；暂不要求删除，以便保留历史回滚能力。
 
 修改密钥前必须先设计轮换兼容期；直接替换 pepper 或加密密钥会让旧密码或旧资料失效。
 
@@ -100,7 +101,7 @@ npx.cmd wrangler pages deploy dist --project-name biology-review-game --branch m
 
 - `/api/v1/health` 返回数据库已连接且鉴权已配置。
 - 访客游戏不受登录服务影响。
-- 普通登录不请求 Turnstile，连续失败后才出现安全验证。
+- 登录、注册和恢复码找回均不请求 `challenges.cloudflare.com`；连续失败应返回限流提示，不出现验证循环。
 - 学生以唯一昵称完成注册、上传、读取、退出和恢复码找回；注册表单不含登录名或姓名字段。
 - 老师不能读取另一位老师的班级 id。
 - 工程师健康接口不含学籍号、旧登录名或答题详情。

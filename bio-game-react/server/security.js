@@ -199,6 +199,10 @@ export async function rateLimitKey(scope, request, identity, env) {
   return hmacText(material, requireSecret(env, 'RATE_LIMIT_SECRET'))
 }
 
+export async function rateLimitSubjectKey(scope, identity, env) {
+  return hmacText(`${scope}|subject|${identity || '-'}`, requireSecret(env, 'RATE_LIMIT_SECRET'))
+}
+
 export function assertAuthSecrets(env) {
   for (const key of [
     'PASSWORD_PEPPER',

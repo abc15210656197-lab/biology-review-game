@@ -11,6 +11,7 @@ import {
   randomReadableCode,
   randomToken,
   rateLimitKey,
+  rateLimitSubjectKey,
   recoveryCodeHash,
   safeEqualText,
   sessionTokenHash,
@@ -40,7 +41,6 @@ const API_PREFIX = '/api/v1'
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const JSON_LIMIT_BYTES = 300000
 const LOGIN_ATTEMPT_LIMIT = 8
-const LOGIN_FREE_ATTEMPTS = 3
 const SESSION_MAX_AGE_SECONDS = {
   student: 7 * 24 * 60 * 60,
   teacher: 12 * 60 * 60,
@@ -162,32 +162,7 @@ async function readJson(request) {
   }
 }
 
-async function verifyTurnstile(body, request, env) {
-  const secret = env.TURNSTILE_SECRET_KEY
-  if (!secret && env.ENVIRONMENT !== 'production') return
-  if (!secret) throw new ApiError(503, 'turnstile_unavailable', '人机验证暂不可用。')
-  const token = body.turnstileToken
-  if (!token || typeof token !== 'string') {
-    throw new ApiError(400, 'turnstile_required', '请完成人机验证。')
-  }
-  const verification = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      secret,
-      response: token,
-      remoteip: request.headers.get('CF-Connecting-IP') || undefined,
-      idempotency_key: crypto.randomUUID(),
-    }),
-  })
-  const result = await verification.json().catch(() => ({}))
-  if (!verification.ok || result.success !== true) {
-    throw new ApiError(400, 'turnstile_failed', '人机验证未通过，请重试。')
-  }
-}
-
-async function enforceRateLimit(repository, scope, request, identity, env, now, limits) {
-  const key = await rateLimitKey(scope, request, identity, env)
+async function enforceRateLimitKey(repository, key, now, limits) {
   const result = await repository.checkRateLimit(
     key,
     now,
@@ -201,6 +176,24 @@ async function enforceRateLimit(repository, scope, request, identity, env, now, 
     })
   }
   return { key, ...result }
+}
+
+async function enforceRateLimit(repository, scope, request, identity, env, now, limits) {
+  return enforceRateLimitKey(
+    repository,
+    await rateLimitKey(scope, request, identity, env),
+    now,
+    limits
+  )
+}
+
+async function enforceSubjectRateLimit(repository, scope, identity, env, now, limits) {
+  return enforceRateLimitKey(
+    repository,
+    await rateLimitSubjectKey(scope, identity, env),
+    now,
+    limits
+  )
 }
 
 async function publicUser(record, env) {
@@ -351,7 +344,6 @@ function isProductionMutationWithoutOrigin(request, env, pathname) {
 export function createApiHandler(options = {}) {
   const repositoryFactory = options.repositoryFactory || ((env) => new D1Repository(env.DB))
   const clock = options.now || nowMs
-  const turnstileVerifier = options.turnstileVerifier || verifyTurnstile
 
   return async function handleApi(request, env = {}) {
     const id = requestId()
@@ -430,12 +422,16 @@ export function createApiHandler(options = {}) {
         const body = await readJson(request)
         const role = validateRole(body.role || 'student')
         const identity = validateAccountNickname(body.nickname)
-        const { key: rateKey } = await enforceRateLimit(repository, 'register', request, identity.normalized, env, now, {
+        await enforceRateLimit(repository, 'register-ip', request, '', env, now, {
+          windowMs: 60 * 60 * 1000,
+          limit: 120,
+          blockMs: 60 * 60 * 1000,
+        })
+        const { key: rateKey } = await enforceSubjectRateLimit(repository, 'register-name', identity.normalized, env, now, {
           windowMs: 60 * 60 * 1000,
           limit: 5,
           blockMs: 60 * 60 * 1000,
         })
-        await turnstileVerifier(body, request, env)
         const password = validatePassword(body.password)
         const studentNumber = role === 'student' ? validateStudentNumber(body.studentNumber) : null
         if (await repository.findUserByLoginNorm(identity.normalized)) {
@@ -480,13 +476,16 @@ export function createApiHandler(options = {}) {
         const body = await readJson(request)
         const loginNameNorm = normalizeLoginName(body.nickname ?? body.loginName)
         const expectedRole = validateRole(body.role || 'student')
-        const loginRate = await enforceRateLimit(repository, 'login', request, loginNameNorm, env, now, {
+        await enforceRateLimit(repository, 'login-ip', request, '', env, now, {
+          windowMs: 15 * 60 * 1000,
+          limit: 300,
+          blockMs: 15 * 60 * 1000,
+        })
+        const loginRate = await enforceSubjectRateLimit(repository, 'login-name', loginNameNorm, env, now, {
           windowMs: 15 * 60 * 1000,
           limit: LOGIN_ATTEMPT_LIMIT,
           blockMs: 15 * 60 * 1000,
         })
-        const attemptsUsed = LOGIN_ATTEMPT_LIMIT - loginRate.remaining
-        if (attemptsUsed > LOGIN_FREE_ATTEMPTS) await turnstileVerifier(body, request, env)
         const user = await repository.findUserByLoginNorm(loginNameNorm)
         const passwordOk = user ? await verifyPassword(String(body.password || ''), user, env) : false
         const roleMatches = user?.role === expectedRole || (expectedRole === 'engineer' && user?.role === 'owner')
@@ -510,12 +509,16 @@ export function createApiHandler(options = {}) {
         assertAuthSecrets(env)
         const body = await readJson(request)
         const loginNameNorm = normalizeLoginName(body.nickname ?? body.loginName)
-        await enforceRateLimit(repository, 'recovery', request, loginNameNorm, env, now, {
+        await enforceRateLimit(repository, 'recovery-ip', request, '', env, now, {
+          windowMs: 60 * 60 * 1000,
+          limit: 30,
+          blockMs: 60 * 60 * 1000,
+        })
+        await enforceSubjectRateLimit(repository, 'recovery-name', loginNameNorm, env, now, {
           windowMs: 60 * 60 * 1000,
           limit: 3,
           blockMs: 60 * 60 * 1000,
         })
-        await turnstileVerifier(body, request, env)
         const code = validateRecoveryCode(body.recoveryCode)
         const newPassword = validatePassword(body.newPassword)
         const codeHash = await recoveryCodeHash(code, env)
