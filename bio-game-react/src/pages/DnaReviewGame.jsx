@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { chapters, getQuestionsByLevel } from '../data/index.js'
 import { sample } from '../utils/shuffle.js'
 import { getProgress, saveHighScore, saveProgress, syncWrongAfterSession, unlockAchievements } from '../utils/storage.js'
@@ -6,8 +6,10 @@ import { evaluateAchievements } from '../utils/achievements.js'
 import { getTitle, studyAdvice, toScore } from '../utils/score.js'
 import { getMrnaRopeLift, MRNA_LIFT_DURATION } from '../utils/mrnaMotion.js'
 import DnaCanvasStage, { getEntryTransform } from '../components/DnaCanvasStage.jsx'
-import AuthDialog from '../features/auth/AuthDialog.jsx'
-import { useAccount } from '../features/auth/AccountContext.jsx'
+import { useAccountGame } from '../features/auth/AccountContext.jsx'
+
+const loadAuthDialog = () => import('../features/auth/AuthDialog.jsx')
+const AuthDialog = lazy(loadAuthDialog)
 
 const BASES = ['A', 'T', 'C', 'G']
 const SEQ = ['A', 'C', 'T', 'G', 'A', 'T', 'C', 'G', 'T', 'A']
@@ -1030,7 +1032,7 @@ function QuizOptions({ question, chosen, answered, onChoose, mobile }) {
 
 export default function DnaReviewGame() {
   const viewport = useViewport()
-  const account = useAccount()
+  const account = useAccountGame()
   const levels = useMemo(() => levelDeck(), [])
   const timers = useRef([])
   const rafs = useRef([])
@@ -1499,7 +1501,7 @@ export default function DnaReviewGame() {
       <div style={{ position: 'absolute', width: '62vmax', height: '62vmax', left: '-12vmax', top: '-22vmax', borderRadius: '50%', background: 'radial-gradient(circle, rgba(62,168,255,.13), transparent 64%)', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', width: '56vmax', height: '56vmax', right: '-16vmax', bottom: '-20vmax', borderRadius: '50%', background: 'radial-gradient(circle, rgba(47,227,154,.09), transparent 64%)', pointerEvents: 'none' }} />
 
-      <button type="button" className="dna-account-dock" onClick={() => setAuthOpen(true)}>
+      <button type="button" className="dna-account-dock" onPointerEnter={loadAuthDialog} onFocus={loadAuthDialog} onClick={() => setAuthOpen(true)}>
         <span className={account.session ? 'online' : ''} />
         {account.session ? account.session.user.nickname : '登录选项'}
       </button>
@@ -1711,7 +1713,11 @@ export default function DnaReviewGame() {
           )}
         </section>
       ) : null}
-      <AuthDialog open={authOpen} onClose={() => setAuthOpen(false)} />
+      {authOpen ? (
+        <Suspense fallback={null}>
+          <AuthDialog open onClose={() => setAuthOpen(false)} />
+        </Suspense>
+      ) : null}
     </main>
   )
 }

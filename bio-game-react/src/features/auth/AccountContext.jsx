@@ -13,6 +13,7 @@ import {
 } from '../../utils/accountApi.js'
 
 const AccountContext = createContext(null)
+const AccountGameContext = createContext(null)
 
 export function AccountProvider({ children }) {
   const [session, setSession] = useState(null)
@@ -175,11 +176,26 @@ export function AccountProvider({ children }) {
     clearRecoveryCode,
   ])
 
-  return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>
+  const gameValue = useMemo(() => ({
+    session,
+    syncAfterGame,
+  }), [session, syncAfterGame])
+
+  return (
+    <AccountGameContext.Provider value={gameValue}>
+      <AccountContext.Provider value={value}>{children}</AccountContext.Provider>
+    </AccountGameContext.Provider>
+  )
 }
 
 export function useAccount() {
   const value = useContext(AccountContext)
   if (!value) throw new Error('useAccount must be used inside AccountProvider')
+  return value
+}
+
+export function useAccountGame() {
+  const value = useContext(AccountGameContext)
+  if (!value) throw new Error('useAccountGame must be used inside AccountProvider')
   return value
 }

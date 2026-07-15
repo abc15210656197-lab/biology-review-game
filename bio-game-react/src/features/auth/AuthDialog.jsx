@@ -310,13 +310,13 @@ export default function AuthDialog({ open, onClose }) {
 
               <label>
                 <span>{mode === 'recovery' ? '新密码' : '密码'}</span>
-                <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={12} maxLength={128} required />
+                <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} maxLength={128} required />
               </label>
 
               {mode === 'register' || mode === 'recovery' ? (
                 <label>
                   <span>再次输入{mode === 'recovery' ? '新密码' : '密码'}</span>
-                  <input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={12} maxLength={128} required />
+                  <input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" maxLength={128} required />
                 </label>
               ) : null}
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import { getMrnaRopeLift, MRNA_LIFT_DURATION } from '../utils/mrnaMotion.js'
 
 const SEQ = ['A', 'C', 'T', 'G', 'A', 'T', 'C', 'G', 'T', 'A']
@@ -984,7 +984,7 @@ function shouldAnimate(props, elapsed) {
   return false
 }
 
-export default function DnaCanvasStage(props) {
+function DnaCanvasStage(props) {
   const canvasRef = useRef(null)
   const phaseStartedAtRef = useRef(0)
   const previousPhaseRef = useRef(null)
@@ -1080,3 +1080,5 @@ export default function DnaCanvasStage(props) {
 
   return <canvas ref={canvasRef} className="dna-canvas-stage" data-dna-renderer="canvas" aria-hidden="true" />
 }
+
+export default memo(DnaCanvasStage)

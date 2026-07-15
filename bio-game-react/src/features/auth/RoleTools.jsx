@@ -373,8 +373,8 @@ function PasswordTools({ onMessage }) {
     <Section title="修改密码" detail="修改后所有设备都需要重新登录">
       <form className="account-tool-form" onSubmit={submit}>
         <label className="account-tool-field"><span>当前密码</span><input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} autoComplete="current-password" maxLength={128} required /></label>
-        <label className="account-tool-field"><span>新密码</span><input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoComplete="new-password" minLength={12} maxLength={128} required /></label>
-        <label className="account-tool-field"><span>再次输入新密码</span><input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={12} maxLength={128} required /></label>
+        <label className="account-tool-field"><span>新密码</span><input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoComplete="new-password" maxLength={128} required /></label>
+        <label className="account-tool-field"><span>再次输入新密码</span><input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" maxLength={128} required /></label>
         <p className="account-password-notice">不要使用你在其他账号中用过的密码。</p>
         <button type="submit" className="account-command" disabled={busy}><KeyRound size={17} /> 修改并重新登录</button>
       </form>

@@ -61,8 +61,8 @@ export function validateStudentNumber(value) {
 }
 
 export function validatePassword(value) {
-  if (typeof value !== 'string' || value.length < 12 || value.length > 128 || CONTROL_CHARACTERS.test(value)) {
-    throw new ApiError(400, 'invalid_input', '密码需为 12–128 个字符。')
+  if (typeof value !== 'string' || value.length === 0 || value.length > 128 || CONTROL_CHARACTERS.test(value)) {
+    throw new ApiError(400, 'invalid_input', '密码不能为空，且不能超过 128 个字符。')
   }
   return value
 }

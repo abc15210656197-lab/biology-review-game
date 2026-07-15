@@ -58,7 +58,7 @@ const studentRegistration = {
   role: 'student',
   nickname: '细胞观察员',
   studentNumber: 'STU-2026-001',
-  password: 'correct horse battery staple',
+  password: '1',
 }
 
 test('health exposes readiness without leaking configuration values', async () => {
@@ -213,7 +213,7 @@ test('owner issues role-bound invite and teacher cannot use engineer endpoint', 
     body: {
       role: 'teacher',
       nickname: '生物老师',
-      password: 'teacher password unique to this site',
+      password: '2',
       inviteCode: issued.payload.invite.code,
     },
   })
@@ -252,7 +252,7 @@ test('recovery code revokes old password and is single use', async () => {
     body: {
       nickname: studentRegistration.nickname,
       recoveryCode,
-      newPassword: 'a completely new student password',
+      newPassword: '2',
     },
   })
   assert.equal(reset.response.status, 200)
@@ -272,7 +272,7 @@ test('recovery code revokes old password and is single use', async () => {
     body: {
       role: 'student',
       nickname: studentRegistration.nickname,
-      password: 'a completely new student password',
+      password: '2',
     },
   })
   assert.equal(newLogin.response.status, 200)
@@ -282,7 +282,7 @@ test('recovery code revokes old password and is single use', async () => {
     body: {
       nickname: studentRegistration.nickname,
       recoveryCode,
-      newPassword: 'yet another password for this account',
+      newPassword: '3',
     },
   })
   assert.equal(secondReset.response.status, 400)
@@ -320,7 +320,7 @@ test('password change revokes every old session and rejects the previous passwor
     csrf: registered.payload.csrfToken,
     body: {
       currentPassword: studentRegistration.password,
-      newPassword: 'new password unique to this biology game',
+      newPassword: '2',
     },
   })
   assert.equal(changed.response.status, 200)
@@ -344,7 +344,7 @@ test('password change revokes every old session and rejects the previous passwor
     body: {
       role: 'student',
       nickname: studentRegistration.nickname,
-      password: 'new password unique to this biology game',
+      password: '2',
     },
   })
   assert.equal(newPassword.response.status, 200)
